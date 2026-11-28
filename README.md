@@ -52,7 +52,7 @@ Success responses:
 
 `limit` is an integer between 1 and 100 (default 30). `cursor` is opaque: request the next page with the `nextCursor` you received.
 
-Errors always use this shape:
+Errors returned by the handler always use this shape:
 
 ```json
 {
@@ -69,8 +69,12 @@ Errors always use this shape:
 | `INVALID_DATE`            | 400  | `:date` is not a valid calendar date    |
 | `INVALID_QUERY_PARAMETER` | 400  | Invalid `limit`, `cursor` or `timezone` |
 | `TRACK_NOT_FOUND`         | 404  | No track for that date                  |
-| `ROUTE_NOT_FOUND`         | 404  | Unknown route or method                 |
+| `ROUTE_NOT_FOUND`         | 404  | Unknown route or method in the handler  |
 | `INTERNAL_ERROR`          | 500  | Unexpected error (no internal details)  |
+
+`TRACK_NOT_FOUND` is also the expected answer for `today` before launch, for future dates and on days whose track is not published yet; clients treat it as "no track yet", not as a failure.
+
+API Gateway only declares the three `GET` routes, with no catch-all. Any other path or method never reaches the Lambda: API Gateway itself answers `404` with `{"message":"Not Found"}`, without the shape above. The exception is a CORS preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) when `CORS_ALLOWED_ORIGINS` is set: API Gateway answers it with the configured CORS headers. `ROUTE_NOT_FOUND` is only returned when the handler is invoked directly (for example with `npm run invoke`).
 
 Contract types live in `src/api/contracts.ts`.
 

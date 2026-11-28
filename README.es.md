@@ -52,7 +52,7 @@ Respuestas exitosas:
 
 `limit` es un entero entre 1 y 100 (por defecto 30). `cursor` es un valor opaco: se pide la página siguiente con el `nextCursor` recibido.
 
-Errores, siempre con este formato:
+Errores del handler, siempre con este formato:
 
 ```json
 {
@@ -74,7 +74,7 @@ Errores, siempre con este formato:
 
 `TRACK_NOT_FOUND` también es la respuesta esperada para `today` antes del lanzamiento, para fechas futuras y en días cuya canción todavía no está publicada; los clientes la tratan como "todavía no hay canción", no como una falla.
 
-API Gateway declara solo las tres rutas `GET`, sin comodines. Cualquier otra ruta o método no llega a la Lambda: responde el propio API Gateway con `404` y `{"message":"Not Found"}`. `ROUTE_NOT_FOUND` solo aparece al invocar el handler directamente (por ejemplo, con `npm run invoke`).
+API Gateway declara solo las tres rutas `GET`, sin comodines. Cualquier otra ruta o método no llega a la Lambda: responde el propio API Gateway con `404` y `{"message":"Not Found"}`, sin el formato anterior. La excepción es un preflight de CORS (`OPTIONS` con `Origin` y `Access-Control-Request-Method`) cuando `CORS_ALLOWED_ORIGINS` tiene orígenes: API Gateway lo responde con los encabezados CORS configurados. `ROUTE_NOT_FOUND` solo aparece al invocar el handler directamente (por ejemplo, con `npm run invoke`).
 
 Los tipos de los contratos están en `src/api/contracts.ts`.
 

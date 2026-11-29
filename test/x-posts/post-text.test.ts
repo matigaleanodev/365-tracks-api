@@ -143,6 +143,13 @@ describe('composeXPost', () => {
     });
   });
 
+  it.each(['café.com', 'cafe\u0301.com'])('rechaza el dominio Unicode %s en la nota', (domain) => {
+    expect(composeXPost({ ...SLIDE_AWAY, note: 'Visit ' + domain }, URL)).toEqual({
+      ok: false,
+      reason: 'ADDITIONAL_URL',
+    });
+  });
+
   it('rechaza un dominio punycode sin protocolo en la nota', () => {
     expect(composeXPost({ ...SLIDE_AWAY, note: 'Listen at example.xn--p1ai' }, URL)).toEqual({
       ok: false,

@@ -143,7 +143,7 @@ describe('composeXPost', () => {
     });
   });
 
-  it.each(['café.com', 'cafe\u0301.com', 'cafe\u0301\u0323.com'])(
+  it.each(['café.com', 'cafe\u0301.com', 'cafe\u0301\u0323.com', 'example.भारत'])(
     'rechaza el dominio Unicode %s en la nota',
     (domain) => {
       expect(composeXPost({ ...SLIDE_AWAY, note: 'Visit ' + domain }, URL)).toEqual({

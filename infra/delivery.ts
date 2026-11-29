@@ -2,7 +2,7 @@
  * Modelo de entrega: cuenta, nombres fijos y permisos de cada rol.
  *
  * Ningún rol de aplicación ni de pipeline puede administrar IAM. Los roles de runtime y de
- * entrega los crea el stack de fundación (con la boundary `CEILING`, que es un prerrequisito
+ * entrega los crea el stack de fundación (con sus boundaries de ejecución y entrega, un prerrequisito
  * externo); el stack de la API solo referencia sus ARN.
  */
 export const ACCOUNT = '650387442642';
@@ -24,11 +24,13 @@ export const TABLE_NAME = 'tracks365-tracks';
 /** Reposición del catálogo (conserva el nombre del primer despliegue). */
 export const SCHEDULE_NAME = 'tracks365-daily-track';
 export const PLAYLIST_SCHEDULE_NAME = 'tracks365-playlist-sync';
+export const X_POST_SCHEDULE_NAME = 'tracks365-x-post';
 
 export const FUNCTIONS = {
   http: `${STACK}-http`,
   generate: `${STACK}-generate`,
   playlist: `${STACK}-playlist`,
+  xpost: `${STACK}-xpost`,
 } as const;
 
 /**
@@ -47,27 +49,39 @@ export const SSM_PARAMETERS = {
   criteriaWeights: `${SSM_PREFIX}/selection/criteria-weights`,
 } as const;
 
+export const X_SSM_PARAMETERS = [
+  'consumer-key',
+  'consumer-secret',
+  'access-token',
+  'access-token-secret',
+].map((name) => `${SSM_PREFIX}/x/${name}`);
+
 const parameterArn = (name: string) => `arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${name}`;
 
 /** Roles que crea la fundación y que el stack de la API solo importa. */
-export const ROLE_NAMES = [
-  'http',
-  'generate',
-  'playlist',
-  'scheduler',
-  'cloudformation',
-  'prepare',
-  'execute',
-  'secrets',
-] as const;
+const BOUNDARY_ROLES = {
+  runtime: ['http', 'generate', 'playlist', 'scheduler', 'xpost'],
+  delivery: ['cloudformation', 'prepare', 'execute', 'secrets'],
+} as const;
+export const ROLE_NAMES = [...BOUNDARY_ROLES.runtime, ...BOUNDARY_ROLES.delivery] as const;
 export type RoleName = (typeof ROLE_NAMES)[number];
 
 /** Roles de la propia fundación: los crea el administrador, no el stack de fundación. */
 export const FOUNDATION_ROLE_NAMES = ['foundation', 'foundation-cloudformation'] as const;
 
 export const roleArn = (name: string) => `arn:aws:iam::${ACCOUNT}:role/${PREFIX}${name}`;
-export const CEILING_NAME = `${PREFIX}ceiling`;
-export const CEILING = `arn:aws:iam::${ACCOUNT}:policy/${CEILING_NAME}`;
+const LEGACY_CEILING = `arn:aws:iam::${ACCOUNT}:policy/${PREFIX}ceiling`;
+export const BOUNDARY_NAMES = {
+  runtime: `${PREFIX}runtime-ceiling`,
+  delivery: `${PREFIX}delivery-ceiling`,
+} as const;
+export type BoundaryGroup = keyof typeof BOUNDARY_NAMES;
+const boundaryArn = (group: BoundaryGroup) =>
+  `arn:aws:iam::${ACCOUNT}:policy/${BOUNDARY_NAMES[group]}`;
+const boundaryGroups: BoundaryGroup[] = ['runtime', 'delivery'];
+
+export const roleBoundary = (name: RoleName) =>
+  boundaryArn(BOUNDARY_ROLES.runtime.some((role) => role === name) ? 'runtime' : 'delivery');
 export const OIDC_PROVIDER = `arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com`;
 
 /**
@@ -136,6 +150,11 @@ const readStack = (stack: string) =>
 const lambdaLogs = (name: string) =>
   allow(['logs:CreateLogStream', 'logs:PutLogEvents'], [`${logGroupArn(name)}:*`]);
 
+const leadingKeys = (...keys: string[]) => ({
+  'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': keys },
+  Null: { 'dynamodb:LeadingKeys': 'false' },
+});
+
 /** Permisos de cada rol precreado. Cada uno es la unión mínima de lo que su función necesita. */
 export function rolePolicies(): Record<RoleName, Json[]> {
   const functionArns = Object.values(FUNCTIONS).map(functionArn);
@@ -172,8 +191,13 @@ export function rolePolicies(): Record<RoleName, Json[]> {
       ),
       allow(['ssm:PutParameter'], [parameterArn(SSM_PARAMETERS.spotifyRefreshToken)]),
     ],
-    // Sincronización de credenciales de Spotify desde GitHub Secrets: solo estos parámetros. Lee para
-    // no reescribir valores iguales y para respetar un refresh token que Spotify ya rotó.
+    xpost: [
+      lambdaLogs(FUNCTIONS.xpost),
+      allow(['dynamodb:GetItem'], [tableArn], leadingKeys('TRACK', 'xpost')),
+      allow(['dynamodb:UpdateItem'], [tableArn], leadingKeys('xpost')),
+      allow(['ssm:GetParameters'], X_SSM_PARAMETERS.map(parameterArn)),
+    ],
+    // Sincroniza los parámetros exactos y respeta el refresh token de Spotify si ya rotó.
     secrets: [
       // Historial solo del refresh token: detecta un valor de la fuente que ya fue reemplazado.
       allow(['ssm:GetParameterHistory'], [parameterArn(SSM_PARAMETERS.spotifyRefreshToken)]),
@@ -184,13 +208,18 @@ export function rolePolicies(): Record<RoleName, Json[]> {
           SSM_PARAMETERS.spotifyClientSecret,
           SSM_PARAMETERS.spotifyRefreshToken,
           SSM_PARAMETERS.spotifyRefreshTokenSeed,
+          ...X_SSM_PARAMETERS,
         ].map(parameterArn),
       ),
     ],
     scheduler: [
       allow(
         ['lambda:InvokeFunction'],
-        [functionArn(FUNCTIONS.generate), functionArn(FUNCTIONS.playlist)],
+        [
+          functionArn(FUNCTIONS.generate),
+          functionArn(FUNCTIONS.playlist),
+          functionArn(FUNCTIONS.xpost),
+        ],
       ),
     ],
     prepare: [
@@ -257,9 +286,13 @@ export function rolePolicies(): Record<RoleName, Json[]> {
         ],
         functionArns,
       ),
-      allow(['iam:PassRole'], [roleArn('http'), roleArn('generate'), roleArn('playlist')], {
-        StringEquals: { 'iam:PassedToService': 'lambda.amazonaws.com' },
-      }),
+      allow(
+        ['iam:PassRole'],
+        [roleArn('http'), roleArn('generate'), roleArn('playlist'), roleArn('xpost')],
+        {
+          StringEquals: { 'iam:PassedToService': 'lambda.amazonaws.com' },
+        },
+      ),
       allow(['iam:PassRole'], [roleArn('scheduler')], {
         StringEquals: { 'iam:PassedToService': 'scheduler.amazonaws.com' },
       }),
@@ -270,7 +303,7 @@ export function rolePolicies(): Record<RoleName, Json[]> {
           'scheduler:UpdateSchedule',
           'scheduler:DeleteSchedule',
         ],
-        [SCHEDULE_NAME, PLAYLIST_SCHEDULE_NAME].map(
+        [SCHEDULE_NAME, PLAYLIST_SCHEDULE_NAME, X_POST_SCHEDULE_NAME].map(
           (name) => `arn:aws:scheduler:${REGION}:${ACCOUNT}:schedule/default/${name}`,
         ),
       ),
@@ -316,6 +349,7 @@ export const roleTrust = (name: RoleName): Json => {
     case 'http':
     case 'generate':
     case 'playlist':
+    case 'xpost':
       return serviceTrust('lambda.amazonaws.com');
     case 'scheduler':
       return serviceTrust('scheduler.amazonaws.com');
@@ -385,9 +419,10 @@ export function compactStatements(statements: Json[]): Json[] {
   });
 }
 
-/** Techo de permisos de todos los roles de la fundación: la unión de sus políticas, compactada. */
-export function ceilingPolicy(): Json {
-  return policy(compactStatements(Object.values(rolePolicies()).flat()));
+/** Techo de cada grupo: unión compactada de las políticas de sus roles. */
+export function ceilingPolicy(group: BoundaryGroup): Json {
+  const roles = rolePolicies();
+  return policy(compactStatements(BOUNDARY_ROLES[group].flatMap((role) => roles[role])));
 }
 
 /** Rol que asume el workflow de fundación (entorno `foundation`): solo gestiona su change set. */
@@ -409,12 +444,28 @@ export function foundationPipelinePolicy(): Json {
 }
 
 /** Rol que usa CloudFormation para el stack de fundación: crea roles solo bajo la boundary. */
-export function foundationCloudformationPolicy(): Json {
+export function foundationCloudformationPolicy(allowLegacyRollback = false): Json {
   const roles = ROLE_NAMES.map(roleArn);
   return policy([
-    allow(['iam:CreateRole', 'iam:PutRolePermissionsBoundary'], roles, {
-      StringEquals: { 'iam:PermissionsBoundary': CEILING },
-    }),
+    ...boundaryGroups.map((group) =>
+      allow(
+        ['iam:CreateRole', 'iam:PutRolePermissionsBoundary'],
+        BOUNDARY_ROLES[group].map(roleArn),
+        {
+          StringEquals: { 'iam:PermissionsBoundary': boundaryArn(group) },
+        },
+      ),
+    ),
+    // Solo la transición admite restaurar la boundary anterior a los roles preexistentes.
+    ...(allowLegacyRollback
+      ? [
+          allow(
+            ['iam:PutRolePermissionsBoundary'],
+            ROLE_NAMES.filter((role) => role !== 'xpost').map(roleArn),
+            { StringEquals: { 'iam:PermissionsBoundary': LEGACY_CEILING } },
+          ),
+        ]
+      : []),
     allow(
       [
         'iam:GetRole',

@@ -46,6 +46,18 @@ describe('parseTrackInput', () => {
     });
   });
 
+  it('conserva la nota en inglés como un campo independiente', () => {
+    const descriptionEn = 'We chose this song for its patient, unhurried rhythm.';
+    const result = parseTrackInput({ ...valid(), descriptionEn }, NOW);
+    expect(result.ok && result.track).toMatchObject({ description: DESCRIPTION, descriptionEn });
+  });
+
+  it('aplica las reglas editoriales a la nota en inglés', () => {
+    const result = parseTrackInput({ ...valid(), descriptionEn: 'Short.' }, NOW);
+    expect(result.ok ? [] : result.errors).toEqual([expect.stringMatching(/^descriptionEn: /)]);
+    expect(result.ok ? [] : result.errors).not.toContain('descriptionEn: unknown field');
+  });
+
   it('rechaza createdAt recibido: lo decide el sistema', () => {
     const result = parseTrackInput({ ...valid(), createdAt: '2020-01-01T00:00:00Z' }, NOW);
     expect(result).toEqual({ ok: false, errors: ['createdAt: unknown field'] });

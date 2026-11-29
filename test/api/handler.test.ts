@@ -187,6 +187,29 @@ describe('publicaciones futuras y previas al lanzamiento', () => {
   });
   const dates = (body: unknown) => (body as TrackListResponse).data.map((item) => item.date);
 
+  it('expone la nota en inglés solo en el detalle publicado', async () => {
+    const descriptionEn = 'We chose this track to make space for a quieter morning.';
+    const repository = new InMemoryTrackRepository([
+      { ...track('2027-01-11'), descriptionEn },
+      { ...track('2027-01-10'), descriptionEn },
+      track('2027-01-09'),
+    ]);
+    const detail = await call(repository, event('/api/tracks/2027-01-10'));
+    expect((detail.body as TrackResponse).data).toMatchObject({
+      description: DESCRIPTION,
+      descriptionEn,
+    });
+    const legacy = await call(repository, event('/api/tracks/2027-01-09'));
+    expect((legacy.body as TrackResponse).data).not.toHaveProperty('descriptionEn');
+    const future = await call(repository, event('/api/tracks/2027-01-11'));
+    expect(future.statusCode).toBe(404);
+    expect(JSON.stringify(future.body)).not.toContain(descriptionEn);
+    const today = await call(repository, event('/api/tracks/today'));
+    expect((today.body as TrackResponse).data).not.toHaveProperty('descriptionEn');
+    const list = await call(repository, event('/api/tracks'));
+    expect(JSON.stringify(list.body)).not.toContain('descriptionEn');
+  });
+
   it('GET /api/tracks/:date responde 404 para una fecha futura aunque exista en la tabla', async () => {
     const repository = new InMemoryTrackRepository([track('2027-01-11'), track('2027-01-10')]);
     const future = await call(repository, event('/api/tracks/2027-01-11'));

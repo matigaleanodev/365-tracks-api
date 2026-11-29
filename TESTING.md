@@ -28,6 +28,8 @@ If the runner dies abruptly, leftover containers can be found with `docker ps --
 
 DynamoDB Local is not the managed service: it does not reproduce throttling, latency, capacity limits, IAM or every service behavior. Passing here does not replace the checks in [DEPLOYMENT.md](DEPLOYMENT.md). No AWS account or credentials are used.
 
+The X tests use temporary DynamoDB Local tables and a simulated X client. They cover concurrent reservation, post ID persistence, recovery after a lost response or write failure, and retry after an editorial correction. The unit suite checks the schedule, public contract, and OAuth 1.0a signature.
+
 ## Selection preview
 
 ```bash

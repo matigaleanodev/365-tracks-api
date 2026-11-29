@@ -5,11 +5,12 @@ import { TRACKS_PARTITION } from './dynamo-repository.ts';
 
 /**
  * Corrección editorial de la descripción de una fecha ya publicada. Es una operación del operador
- * (requiere dynamodb:UpdateItem en su perfil; ninguna Lambda la usa) y solo toca `description`.
+ * (requiere dynamodb:UpdateItem en su perfil; ninguna Lambda la usa) y solo toca el campo editorial seleccionado.
  */
 
 export interface EditDescriptionInput {
   date: IsoDate;
+  field?: 'description' | 'descriptionEn';
   /** Si se informa, debe coincidir con el valor publicado: protege de editar sobre una lectura vieja. */
   expectedDescription?: string;
   newDescription: string;
@@ -29,7 +30,7 @@ const isConditionalFailure = (error: unknown) =>
 export async function editTrackDescription(
   client: DynamoDBDocumentClient,
   tableName: string,
-  { date, expectedDescription, newDescription }: EditDescriptionInput,
+  { date, field = 'description', expectedDescription, newDescription }: EditDescriptionInput,
 ): Promise<EditDescriptionResult> {
   // Mismas reglas que una carga manual, antes de tocar la tabla.
   const issues = findDescriptionIssues(newDescription);
@@ -45,14 +46,14 @@ export async function editTrackDescription(
   );
   if (!Item) return { status: 'not-found' };
 
-  const current = typeof Item.description === 'string' ? Item.description : undefined;
+  const current = typeof Item[field] === 'string' ? Item[field] : undefined;
   if (expectedDescription !== undefined && expectedDescription !== current) {
     return { status: 'conflict' };
   }
   if (current === next) return { status: 'unchanged' };
 
   const names: Record<string, string> = {
-    '#description': 'description',
+    '#description': field,
     '#spotifyTrackId': 'spotifyTrackId',
     '#createdAt': 'createdAt',
   };

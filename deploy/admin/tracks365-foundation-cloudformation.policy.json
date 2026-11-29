@@ -12,6 +12,21 @@
         "arn:aws:iam::650387442642:role/tracks365-generate",
         "arn:aws:iam::650387442642:role/tracks365-playlist",
         "arn:aws:iam::650387442642:role/tracks365-scheduler",
+        "arn:aws:iam::650387442642:role/tracks365-xpost"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::650387442642:policy/tracks365-runtime-ceiling"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:PutRolePermissionsBoundary"
+      ],
+      "Resource": [
         "arn:aws:iam::650387442642:role/tracks365-cloudformation",
         "arn:aws:iam::650387442642:role/tracks365-prepare",
         "arn:aws:iam::650387442642:role/tracks365-execute",
@@ -19,7 +34,7 @@
       ],
       "Condition": {
         "StringEquals": {
-          "iam:PermissionsBoundary": "arn:aws:iam::650387442642:policy/tracks365-ceiling"
+          "iam:PermissionsBoundary": "arn:aws:iam::650387442642:policy/tracks365-delivery-ceiling"
         }
       }
     },
@@ -42,6 +57,7 @@
         "arn:aws:iam::650387442642:role/tracks365-generate",
         "arn:aws:iam::650387442642:role/tracks365-playlist",
         "arn:aws:iam::650387442642:role/tracks365-scheduler",
+        "arn:aws:iam::650387442642:role/tracks365-xpost",
         "arn:aws:iam::650387442642:role/tracks365-cloudformation",
         "arn:aws:iam::650387442642:role/tracks365-prepare",
         "arn:aws:iam::650387442642:role/tracks365-execute",

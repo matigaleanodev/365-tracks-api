@@ -48,9 +48,14 @@ export function toPublicTrack(track: DailyTrack): PublicTrack {
   };
 }
 
-/** GET /api/tracks/today y GET /api/tracks/:date */
+/** GET /api/tracks/today */
 export interface TrackResponse {
   data: PublicTrack;
+}
+
+/** GET /api/tracks/:date */
+export interface TrackDetailResponse {
+  data: PublicTrack & Pick<DailyTrack, 'descriptionEn'>;
 }
 
 /** GET /api/tracks */

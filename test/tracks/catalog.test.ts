@@ -96,7 +96,24 @@ describe('getCatalogStatus', () => {
       prepared: ['2027-01-01', '2027-01-03'],
       incomplete: [],
       missing: ['2027-01-02', '2027-01-04', '2027-01-05'],
+      xPostIssues: [
+        { date: '2027-01-01', reason: 'MISSING_ENGLISH_NOTE' },
+        { date: '2027-01-03', reason: 'MISSING_ENGLISH_NOTE' },
+      ],
     });
+  });
+
+  it('advierte sobre las notas de X sin cambiar la preparación del sitio', async () => {
+    const repository = new InMemoryTrackRepository([
+      stored('2027-01-01', 1),
+      { ...stored('2027-01-02', 2), album: 'Distinct album', descriptionEn: 'a'.repeat(280) },
+    ]);
+    const status = await getCatalogStatus(repository, getCatalogWindow(PRE_LAUNCH, 2));
+    expect(status.prepared).toHaveLength(2);
+    expect(status.xPostIssues).toEqual([
+      { date: '2027-01-01', reason: 'MISSING_ENGLISH_NOTE' },
+      { date: '2027-01-02', reason: 'TOO_LONG', weight: expect.any(Number) },
+    ]);
   });
 
   it('un catálogo vacío tiene las 30 fechas faltantes', async () => {

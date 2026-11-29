@@ -50,6 +50,8 @@ Respuestas exitosas:
 { "data": [ ... ], "pagination": { "limit": 30, "nextCursor": "..." } } // nextCursor es null en la última página
 ```
 
+El detalle publicado (`GET /api/tracks/:date`) incluye `descriptionEn` si la edición tiene nota editorial en inglés. Comparte el motivo de selección con `description`, la nota en español. La fecha conserva las mismas reglas de visibilidad. [Publicaciones en X](docs/x-posts.es.md).
+
 `limit` es un entero entre 1 y 100 (por defecto 30). `cursor` es un valor opaco: se pide la página siguiente con el `nextCursor` recibido.
 
 Errores del handler, siempre con este formato:

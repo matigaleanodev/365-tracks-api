@@ -11,11 +11,11 @@ import type { Construct } from 'constructs';
 import {
   ACCOUNT,
   BUCKET,
-  CEILING,
   FOUNDATION_STACK,
   policy,
   PREFIX,
   REGION,
+  roleBoundary,
   roleTrust,
   rolePolicies,
   ROLE_NAMES,
@@ -23,7 +23,7 @@ import {
 
 /**
  * Fundación de entrega: bucket de assets y roles de runtime/pipeline. Sin assets ni bootstrap.
- * La IAM queda acotada por una boundary externa que este stack no puede editar.
+ * La IAM queda acotada por boundaries externas que este stack no puede editar.
  */
 export class FoundationStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
@@ -79,7 +79,7 @@ export class FoundationStack extends Stack {
     for (const name of ROLE_NAMES) {
       const role = new CfnRole(this, `${name}Role`, {
         roleName: `${PREFIX}${name}`,
-        permissionsBoundary: CEILING,
+        permissionsBoundary: roleBoundary(name),
         assumeRolePolicyDocument: roleTrust(name),
         policies: [{ policyName: 'project', policyDocument: policy(policies[name]) }],
       });

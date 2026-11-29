@@ -19,6 +19,10 @@ export const X_URL_WEIGHT = 23;
 
 export const xEditionUrl = (date: string) => `https://daywave.matiasgaleano.dev/tracks/${date}`;
 
+// Solo se admite el enlace permanente. Detecta URLs explícitas y dominios en el texto editorial
+// o en los metadatos, antes de sumar el peso reservado para la única URL de la composición.
+const ADDITIONAL_URL =
+  /https?:\/\/|www\.|(?<![\p{L}\p{N}-])[\p{L}\p{N}][\p{L}\p{N}-]*\.[\p{L}]{2,}(?![\p{L}\p{N}-])/iu;
 const EDITION_URL = /^https:\/\/[^/\s]+\/tracks\/\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -44,7 +48,7 @@ export interface XPostSource {
 export type XPostResult =
   | { ok: true; text: string; hashtags: string[]; weight: number }
   | { ok: false; reason: 'TOO_LONG'; weight: number }
-  | { ok: false; reason: 'INCOMPLETE_TRACK' | 'EMOJI_NOT_ALLOWED' };
+  | { ok: false; reason: 'INCOMPLETE_TRACK' | 'EMOJI_NOT_ALLOWED' | 'ADDITIONAL_URL' };
 
 /** Peso del texto según X. Cada URL indicada, si aparece, pesa X_URL_WEIGHT. */
 export function xWeightedLength(text: string, urls: readonly string[] = []): number {
@@ -123,6 +127,9 @@ export function composeXPost(source: XPostSource, editionUrl: string): XPostResu
     return { ok: false, reason: 'INCOMPLETE_TRACK' };
   }
 
+  if ([title, artist, album, note].some((value) => ADDITIONAL_URL.test(value))) {
+    return { ok: false, reason: 'ADDITIONAL_URL' };
+  }
   const hashtags = buildHashtags({ artist, album, title });
   if (hashtags.length !== 3) return { ok: false, reason: 'INCOMPLETE_TRACK' };
   const text = [

@@ -39,6 +39,8 @@ Hashtags are deterministic and use only the catalog metadata:
 - Nothing is ever cut or dropped, hashtags included. If the complete post does not fit, `composeXPost` returns `TOO_LONG` and nothing is posted.
 - Prevention: catalog health flags upcoming editions whose post would not fit, so the English note can be rewritten in advance.
 
+- The permanent edition link is the only URL allowed. If the note or metadata contains an additional link, the entire post is blocked.
+
 ## Operations
 
 - In X Developer Console, confirm that @daywave365’s app uses OAuth 1.0a with **Read and write** permissions. Under **Keys and tokens**, obtain the **Consumer Key** and **Consumer Secret**. Generate the **Access Token** and its **Secret** after saving the permission.

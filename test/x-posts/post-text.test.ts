@@ -126,6 +126,16 @@ describe('composeXPost', () => {
     });
   });
 
+  it.each(['example.com', 'https://example.com/a'])(
+    'rechaza enlaces adicionales en los metadatos: %s',
+    (title) => {
+      expect(composeXPost({ ...SLIDE_AWAY, title, note: 'a'.repeat(199) }, URL)).toEqual({
+        ok: false,
+        reason: 'ADDITIONAL_URL',
+      });
+    },
+  );
+
   it('rechaza emojis sin editar el texto aunque el post entre en el límite', () => {
     expect(composeXPost({ ...SLIDE_AWAY, note: `${SLIDE_AWAY.note} ❤️` }, URL)).toEqual({
       ok: false,

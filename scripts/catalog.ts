@@ -122,7 +122,9 @@ if (command === 'list') {
             ? 'la nota en inglés no es válida'
             : issue.reason === 'EMOJI_NOT_ALLOWED'
               ? 'el post contiene emojis'
-              : 'el post requiere tres hashtags únicos';
+              : issue.reason === 'ADDITIONAL_URL'
+                ? 'el post contiene enlaces adicionales'
+                : 'el post requiere tres hashtags únicos';
     console.log(`${issue.date} · X · ${message}`);
   }
 } else {

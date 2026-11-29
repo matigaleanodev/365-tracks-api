@@ -39,6 +39,8 @@ Los hashtags son deterministas y usan solo los metadatos del catálogo:
 - Nunca se recorta ni se quita nada, tampoco los hashtags. Si la publicación completa no entra, `composeXPost` devuelve `TOO_LONG` y no se publica.
 - Prevención: el control de salud del catálogo marca las próximas ediciones cuyo post no entraría, para reescribir la nota en inglés con anticipación.
 
+- El enlace permanente es la única URL admitida. Si se detecta un enlace adicional en la nota o en los metadatos, el post se bloquea completo.
+
 ## Operación
 
 - En X Developer Console, confirmá que la app de @daywave365 tenga OAuth 1.0a con permiso **Read and write**. En **Keys and tokens**, obtené **Consumer Key** y **Consumer Secret**. Generá el **Access Token** y su **Secret** después de guardar el permiso.

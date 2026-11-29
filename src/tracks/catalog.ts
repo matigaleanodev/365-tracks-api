@@ -29,7 +29,11 @@ type CatalogXPostIssue =
   | {
       date: IsoDate;
       reason:
-        'MISSING_ENGLISH_NOTE' | 'INVALID_ENGLISH_NOTE' | 'INCOMPLETE_TRACK' | 'EMOJI_NOT_ALLOWED';
+        | 'MISSING_ENGLISH_NOTE'
+        | 'INVALID_ENGLISH_NOTE'
+        | 'INCOMPLETE_TRACK'
+        | 'EMOJI_NOT_ALLOWED'
+        | 'ADDITIONAL_URL';
     }
   | { date: IsoDate; reason: 'TOO_LONG'; weight: number };
 

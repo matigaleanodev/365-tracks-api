@@ -5,7 +5,12 @@ import { findIncompleteFields } from '../tracks/completeness.ts';
 import { isPublishedDate, PUBLICATION_START_DATE } from '../tracks/publication.ts';
 import type { TrackRepository } from '../tracks/repository.ts';
 import type { DailyTrack } from '../tracks/types.ts';
-import { toPublicTrack, type TrackListResponse, type TrackResponse } from './contracts.ts';
+import {
+  toPublicTrack,
+  type TrackDetailResponse,
+  type TrackListResponse,
+  type TrackResponse,
+} from './contracts.ts';
 import { invalidDate, trackNotFound } from './errors.ts';
 import { jsonResponse } from './http.ts';
 import { encodeCursor, parseListQuery } from './pagination.ts';
@@ -41,6 +46,7 @@ export function createRoutes({
   const respondWithTrack = async (
     date: string,
     today: IsoDate,
+    detail = false,
   ): Promise<APIGatewayProxyStructuredResultV2> => {
     // Futuras (en la zona del visitante) o previas al lanzamiento: mismo 404 que una fecha sin
     // canción, sin consultar la tabla.
@@ -52,7 +58,12 @@ export function createRoutes({
     if (!track || !isPublishable(track)) {
       throw trackNotFound(date);
     }
-    const body: TrackResponse = { data: toPublicTrack(track) };
+    const body: TrackResponse | TrackDetailResponse = {
+      data: {
+        ...toPublicTrack(track),
+        ...(detail && track.descriptionEn !== undefined && { descriptionEn: track.descriptionEn }),
+      },
+    };
     return jsonResponse(200, body);
   };
 
@@ -74,7 +85,7 @@ export function createRoutes({
           throw invalidDate();
         }
         const timeZone = parseTimeZone(event.queryStringParameters);
-        return respondWithTrack(date, getLocalDate(now(), timeZone));
+        return respondWithTrack(date, getLocalDate(now(), timeZone), true);
       },
     },
     {

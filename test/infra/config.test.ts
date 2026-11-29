@@ -12,6 +12,7 @@ describe('resolveStackConfig', () => {
       scheduleEnabled: false,
       playlistSyncTime: { hour: 12, minute: 30 },
       playlistScheduleEnabled: false,
+      xPostScheduleEnabled: false,
     });
   });
 
@@ -22,6 +23,7 @@ describe('resolveStackConfig', () => {
       SCHEDULE_ENABLED: 'true',
       PLAYLIST_SYNC_TIME_UTC: '13:15',
       PLAYLIST_SCHEDULE_ENABLED: 'true',
+      X_POST_SCHEDULE_ENABLED: 'true',
     });
     expect(config).toEqual({
       corsAllowedOrigins: ['http://localhost:4200', 'https://365tracks.example'],
@@ -29,6 +31,7 @@ describe('resolveStackConfig', () => {
       scheduleEnabled: true,
       playlistSyncTime: { hour: 13, minute: 15 },
       playlistScheduleEnabled: true,
+      xPostScheduleEnabled: true,
     });
   });
 
@@ -127,6 +130,7 @@ describe('orígenes CORS', () => {
       corsAllowedOrigins: string[];
       scheduleEnabled: boolean;
       playlistScheduleEnabled: boolean;
+      xPostScheduleEnabled: boolean;
     };
 
     it('se dispara al integrar en main y admite ejecución manual sin inputs', () => {
@@ -144,6 +148,7 @@ describe('orígenes CORS', () => {
             corsAllowedOrigins: config.corsAllowedOrigins.join(','),
             scheduleEnabled: String(config.scheduleEnabled),
             playlistScheduleEnabled: String(config.playlistScheduleEnabled),
+            xPostScheduleEnabled: String(config.xPostScheduleEnabled),
           })[key],
         {},
       );
@@ -152,12 +157,14 @@ describe('orígenes CORS', () => {
       // Activarlas es una decisión explícita (cambio revisado en este archivo), no un default.
       expect(config.scheduleEnabled).toBe(false);
       expect(config.playlistScheduleEnabled).toBe(false);
+      expect(config.xPostScheduleEnabled).toBe(false);
     });
 
     it('lee CORS y Schedulers del archivo y los pasa a CDK como contexto', () => {
       expect(workflow).toContain('config=deploy/production.json');
       expect(workflow).toContain('-c "scheduleEnabled=$SCHEDULE_ENABLED_INPUT"');
       expect(workflow).toContain('-c "playlistScheduleEnabled=$PLAYLIST_SCHEDULE_ENABLED_INPUT"');
+      expect(workflow).toContain('-c "xPostScheduleEnabled=$X_POST_SCHEDULE_ENABLED_INPUT"');
       expect(workflow).toContain(
         'npx cdk synth Tracks365ApiStack "${schedule_context[@]}" --quiet --no-lookups',
       );

@@ -22,6 +22,8 @@ export interface DailyTrackOptional {
    * descripción válida no está preparada (ver `completeness.ts`).
    */
   description?: string;
+  /** Nota editorial en inglés, escrita a mano. */
+  descriptionEn?: string;
   /**
    * Artista principal en Spotify. Uso interno (rotación de artistas): la API no lo expone.
    * Las cargas manuales antiguas pueden no tenerlo; entonces se compara por nombre.

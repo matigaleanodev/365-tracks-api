@@ -19,6 +19,7 @@ import { notImplementedSpotifyClient } from '../src/spotify/index.ts';
 import { getCatalogStatus, getCatalogWindow, replenishCatalog } from '../src/tracks/catalog.ts';
 import { listCatalog } from '../src/tracks/catalog-list.ts';
 import { DynamoTrackRepository } from '../src/tracks/dynamo-repository.ts';
+import { X_POST_MAX_WEIGHT } from '../src/x-posts/post-text.ts';
 import { InMemoryTrackRepository } from '../src/tracks/in-memory-repository.ts';
 
 const { values, positionals } = parseArgs({
@@ -111,6 +112,21 @@ if (command === 'list') {
   console.log(`prepared ${status.prepared.length}/${window.length}`);
   console.log(`incomplete (need manual fix): ${status.incomplete.join(', ') || '(none)'}`);
   console.log(`missing: ${status.missing.join(', ') || '(none)'}`);
+  for (const issue of status.xPostIssues) {
+    const message =
+      issue.reason === 'TOO_LONG'
+        ? `el post no entra (${issue.weight}/${X_POST_MAX_WEIGHT})`
+        : issue.reason === 'MISSING_ENGLISH_NOTE'
+          ? 'falta nota en inglés'
+          : issue.reason === 'INVALID_ENGLISH_NOTE'
+            ? 'la nota en inglés no es válida'
+            : issue.reason === 'EMOJI_NOT_ALLOWED'
+              ? 'el post contiene emojis'
+              : issue.reason === 'ADDITIONAL_URL'
+                ? 'el post contiene enlaces adicionales'
+                : 'el post requiere tres hashtags únicos';
+    console.log(`${issue.date} · X · ${message}`);
+  }
 } else {
   const dependencies = values.live
     ? await createCatalogDependencies({

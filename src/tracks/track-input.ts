@@ -15,6 +15,7 @@ const ALLOWED_FIELDS: ReadonlySet<string> = new Set([
   'spotifyArtistId',
   'coverUrl',
   'description',
+  'descriptionEn',
   ...REQUIRED_TEXT,
 ]);
 const MAX_TEXT_LENGTH = 1000;
@@ -76,6 +77,13 @@ export function parseTrackInput(raw: unknown, now: Date): TrackInputResult {
   if (description !== undefined) {
     for (const issue of findDescriptionIssues(description)) {
       errors.push(`description: ${issue}`);
+    }
+  }
+
+  const descriptionEn = text('descriptionEn', false);
+  if (descriptionEn !== undefined) {
+    for (const issue of findDescriptionIssues(descriptionEn)) {
+      errors.push(`descriptionEn: ${issue}`);
     }
   }
 
@@ -141,6 +149,7 @@ export function parseTrackInput(raw: unknown, now: Date): TrackInputResult {
     description,
     createdAt: now.toISOString(),
   };
+  if (descriptionEn !== undefined) track.descriptionEn = descriptionEn;
   if (coverUrl !== undefined) track.coverUrl = coverUrl;
   if (spotifyArtistId !== undefined) track.spotifyArtistId = spotifyArtistId;
   return { ok: true, track };

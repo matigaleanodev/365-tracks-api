@@ -28,6 +28,8 @@ Si el runner muere abruptamente, los contenedores restantes se identifican con `
 
 DynamoDB Local no equivale al servicio administrado: no reproduce throttling, latencia, límites de capacidad, IAM ni todos los comportamientos del servicio. Pasar aquí no reemplaza las verificaciones de [DEPLOYMENT.es.md](DEPLOYMENT.es.md). No se usa ninguna cuenta ni credencial de AWS.
 
+Las pruebas de X en DynamoDB Local usan tablas temporales y un cliente de X simulado. Cubren reserva concurrente, persistencia del ID, recuperación tras una respuesta perdida o un fallo de escritura y reanudación después de corregir un bloqueo editorial. La suite unitaria verifica el horario, el contrato público y la firma OAuth 1.0a.
+
 ## Preview de selección
 
 ```bash

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { adminDocuments } from '../../infra/admin-documents.ts';
 import {
   BUCKET,
-  CEILING,
+  BOUNDARY_NAMES,
   ceilingPolicy,
   foundationCloudformationPolicy,
   foundationPipelinePolicy,
@@ -14,6 +14,8 @@ import {
   MANAGED_POLICY_MAX_CHARS,
   ROLE_NAMES,
   rolePolicies,
+  roleBoundary,
+  roleTrust,
   roleArn,
 } from '../../infra/delivery.ts';
 import { FoundationStack } from '../../infra/foundation-stack.ts';
@@ -40,7 +42,7 @@ describe('modelo de entrega', () => {
     }
   });
 
-  it('el ceiling es exactamente la unión de las políticas de los roles', () => {
+  it('cada ceiling es exactamente la unión de las políticas de su grupo', () => {
     const grants = (list: Statement[]) =>
       new Set(
         list.flatMap(({ Action, Resource, Condition }) =>
@@ -49,14 +51,27 @@ describe('modelo de entrega', () => {
           ),
         ),
       );
-    const union = Object.values(rolePolicies()).flat() as Statement[];
-    expect(grants(statements(ceilingPolicy()))).toEqual(grants(union));
+    for (const group of ['runtime', 'delivery'] as const) {
+      const groupRoles = ROLE_NAMES.filter((name) =>
+        roleBoundary(name).endsWith(BOUNDARY_NAMES[group]),
+      );
+      const union = groupRoles.flatMap((name) => rolePolicies()[name]) as Statement[];
+      expect(grants(statements(ceilingPolicy(group)))).toEqual(grants(union));
+      expect(groupRoles.sort()).toEqual(
+        group === 'runtime'
+          ? ['generate', 'http', 'playlist', 'scheduler', 'xpost']
+          : ['cloudformation', 'execute', 'prepare', 'secrets'],
+      );
+    }
   });
 
   it('los documentos administrativos respetan las cuotas de tamaño de IAM', () => {
     const size = (document: unknown) => JSON.stringify(document).length;
     // Política administrada (ceiling) y política inline de un rol, medidas sin espacios.
-    expect(size(ceilingPolicy())).toBeLessThanOrEqual(MANAGED_POLICY_MAX_CHARS);
+    for (const group of ['runtime', 'delivery'] as const) {
+      expect(size(ceilingPolicy(group)), group).toBeLessThanOrEqual(MANAGED_POLICY_MAX_CHARS);
+    }
+    expect(size(foundationCloudformationPolicy(true))).toBeLessThanOrEqual(10240);
     expect(size(foundationCloudformationPolicy())).toBeLessThanOrEqual(10240);
     expect(size(foundationPipelinePolicy())).toBeLessThanOrEqual(10240);
   });
@@ -68,7 +83,7 @@ describe('modelo de entrega', () => {
     expect(subject('execute')).toMatch(/@1466117945:environment:production$/);
   });
 
-  it('el rol de secretos solo lee y escribe los parámetros de Spotify, desde el entorno secrets', () => {
+  it('el rol de secretos solo lee y escribe los parámetros exactos, desde el entorno secrets', () => {
     const arn = (name: string) =>
       `arn:aws:ssm:us-east-1:650387442642:parameter/tracks365/spotify/${name}`;
     const [history, readWrite, ...rest] = rolePolicies().secrets as Statement[];
@@ -76,18 +91,24 @@ describe('modelo de entrega', () => {
     expect(history!.Action).toEqual(['ssm:GetParameterHistory']);
     expect(history!.Resource).toEqual([arn('refresh-token')]);
     expect(readWrite!.Action).toEqual(['ssm:GetParameters', 'ssm:PutParameter']);
-    expect(readWrite!.Resource).toEqual(
-      ['client-id', 'client-secret', 'refresh-token', 'refresh-token-seed-sha256'].map(arn),
-    );
+    expect(readWrite!.Resource).toEqual([
+      ...['client-id', 'client-secret', 'refresh-token', 'refresh-token-seed-sha256'].map(arn),
+      ...['consumer-key', 'consumer-secret', 'access-token', 'access-token-secret'].map(
+        (name) => `arn:aws:ssm:us-east-1:650387442642:parameter/tracks365/x/${name}`,
+      ),
+    ]);
     expect(trustSubject('secrets')).toMatch(/@1466117945:environment:secrets$/);
   });
 
   it('la fundación crea solo roles bajo boundary y un bucket privado retenido', () => {
     const template = Template.fromStack(new FoundationStack(new App(), 'Foundation'));
-    const roles = Object.values(template.findResources('AWS::IAM::Role'));
-    expect(roles).toHaveLength(ROLE_NAMES.length);
-    for (const role of roles) {
-      expect(role.Properties.PermissionsBoundary).toBe(CEILING);
+    const roles = template.findResources('AWS::IAM::Role');
+    expect(Object.keys(roles)).toHaveLength(ROLE_NAMES.length);
+    for (const name of ROLE_NAMES) {
+      const role = roles[`${name}Role`];
+      expect(role?.Properties.RoleName).toBe(`tracks365-${name}`);
+      expect(role?.Properties.PermissionsBoundary).toBe(roleBoundary(name));
+      expect(role?.Properties.AssumeRolePolicyDocument).toEqual(roleTrust(name));
     }
     template.hasResource('AWS::S3::Bucket', {
       Properties: {
@@ -99,15 +120,87 @@ describe('modelo de entrega', () => {
     expect(JSON.stringify(template.toJSON()).length).toBeLessThan(51_200);
   });
 
-  it('el rol de CloudFormation de la fundación solo crea roles con la boundary', () => {
-    const create = statements(foundationCloudformationPolicy()).find((statement) =>
-      statement.Action.includes('iam:CreateRole'),
+  it('CloudFormation queda limitado a la boundary autorizada para cada rol', () => {
+    const final = statements(foundationCloudformationPolicy());
+    const transition = statements(foundationCloudformationPolicy(true));
+    const boundaryGrants = final.filter(({ Action }) =>
+      Action.some((action) =>
+        /^(?:\*|iam:.*[?*]|iam:CreateRole|iam:PutRolePermissionsBoundary)$/i.test(action),
+      ),
     );
-    expect(create?.Resource).toEqual(ROLE_NAMES.map(roleArn));
-    expect(create?.Condition).toEqual({ StringEquals: { 'iam:PermissionsBoundary': CEILING } });
+    const expectedGrants = ['runtime', 'delivery'].map((group) => {
+      const roles = ROLE_NAMES.filter((name) =>
+        roleBoundary(name).endsWith('-' + group + '-ceiling'),
+      );
+      return {
+        Effect: 'Allow',
+        Action: ['iam:CreateRole', 'iam:PutRolePermissionsBoundary'],
+        Resource: roles.map(roleArn),
+        Condition: { StringEquals: { 'iam:PermissionsBoundary': roleBoundary(roles[0]!) } },
+      };
+    });
+    expect(boundaryGrants).toHaveLength(expectedGrants.length);
+    expect(boundaryGrants).toEqual(expect.arrayContaining(expectedGrants));
+    expect(transition).toEqual(expect.arrayContaining(final));
+    expect(
+      transition.filter(
+        (statement) =>
+          !final.some((candidate) => JSON.stringify(candidate) === JSON.stringify(statement)),
+      ),
+    ).toEqual([
+      {
+        Effect: 'Allow',
+        Action: ['iam:PutRolePermissionsBoundary'],
+        Resource: ROLE_NAMES.filter((name) => name !== 'xpost').map(roleArn),
+        Condition: {
+          StringEquals: {
+            'iam:PermissionsBoundary': 'arn:aws:iam::650387442642:policy/tracks365-ceiling',
+          },
+        },
+      },
+    ]);
     expect(
       statements(foundationPipelinePolicy()).some((s) => s.Action.includes('iam:CreateRole')),
     ).toBe(false);
+  });
+
+  it('el boundary de ejecución carece de operaciones de entrega y administración', () => {
+    const actions = statements(ceilingPolicy('runtime')).flatMap((s) => s.Action);
+    expect(actions).not.toContain('sts:AssumeRole');
+    expect(actions).not.toContain('sts:AssumeRoleWithWebIdentity');
+    expect(actions.some((action) => /^(iam|cloudformation|s3|scheduler):/.test(action))).toBe(
+      false,
+    );
+    expect(actions.filter((action) => action.startsWith('lambda:'))).toEqual([
+      'lambda:InvokeFunction',
+    ]);
+  });
+
+  it('el rol del bot solo modifica su partición y requiere la clave de partición', () => {
+    const dynamo = (rolePolicies().xpost as Statement[]).filter((s) =>
+      s.Action.some((action) => action.startsWith('dynamodb:')),
+    );
+    const table = 'arn:aws:dynamodb:us-east-1:650387442642:table/tracks365-tracks';
+    expect(dynamo).toEqual([
+      {
+        Effect: 'Allow',
+        Action: ['dynamodb:GetItem'],
+        Resource: [table],
+        Condition: {
+          'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['TRACK', 'xpost'] },
+          Null: { 'dynamodb:LeadingKeys': 'false' },
+        },
+      },
+      {
+        Effect: 'Allow',
+        Action: ['dynamodb:UpdateItem'],
+        Resource: [table],
+        Condition: {
+          'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['xpost'] },
+          Null: { 'dynamodb:LeadingKeys': 'false' },
+        },
+      },
+    ]);
   });
 
   it('los documentos de administración versionados están al día (npm run admin:policies)', () => {

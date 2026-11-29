@@ -9,6 +9,7 @@ const result = await build({
     'api/index': 'src/api/handler.ts',
     'generate-daily-track/index': 'src/jobs/generate-daily-track-handler.ts',
     'sync-playlist/index': 'src/jobs/sync-playlist-handler.ts',
+    'x-post/index': 'src/jobs/x-post-handler.ts',
   },
   outdir: 'dist',
   outExtension: { '.js': '.mjs' },

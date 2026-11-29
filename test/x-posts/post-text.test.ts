@@ -136,6 +136,13 @@ describe('composeXPost', () => {
     },
   );
 
+  it('conserva el punto japonés en títulos que no son enlaces', () => {
+    expect(composeXPost({ ...SLIDE_AWAY, title: '愛。音楽' }, URL)).toMatchObject({
+      ok: true,
+      text: expect.stringContaining('愛。音楽'),
+    });
+  });
+
   it('rechaza un dominio punycode sin protocolo en la nota', () => {
     expect(composeXPost({ ...SLIDE_AWAY, note: 'Listen at example.xn--p1ai' }, URL)).toEqual({
       ok: false,

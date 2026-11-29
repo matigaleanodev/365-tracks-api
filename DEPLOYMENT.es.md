@@ -26,26 +26,32 @@ Los documentos están generados en `deploy/admin/` (`npm run admin:policies` los
 
 1. Provider OIDC `token.actions.githubusercontent.com` en la cuenta (ya existe si otro repo lo usa).
 2. Políticas gestionadas para ejecución y entrega:
+
    ```bash
    aws --profile PERFIL_ADMIN --region us-east-1 iam create-policy --policy-name tracks365-runtime-ceiling \
      --policy-document file://deploy/admin/tracks365-runtime-ceiling.policy.json
    aws --profile PERFIL_ADMIN --region us-east-1 iam create-policy --policy-name tracks365-delivery-ceiling \
      --policy-document file://deploy/admin/tracks365-delivery-ceiling.policy.json
    ```
+
 3. Rol de CloudFormation de la fundación:
+
    ```bash
    aws --profile PERFIL_ADMIN --region us-east-1 iam create-role --role-name tracks365-foundation-cloudformation \
      --assume-role-policy-document file://deploy/admin/tracks365-foundation-cloudformation.trust.json
    aws --profile PERFIL_ADMIN --region us-east-1 iam put-role-policy --role-name tracks365-foundation-cloudformation --policy-name project \
      --policy-document file://deploy/admin/tracks365-foundation-cloudformation.policy.json
    ```
+
 4. Rol del pipeline de la fundación:
+
    ```bash
    aws --profile PERFIL_ADMIN --region us-east-1 iam create-role --role-name tracks365-foundation \
      --assume-role-policy-document file://deploy/admin/tracks365-foundation.trust.json
    aws --profile PERFIL_ADMIN --region us-east-1 iam put-role-policy --role-name tracks365-foundation --policy-name project \
      --policy-document file://deploy/admin/tracks365-foundation.policy.json
    ```
+
 5. Entornos de GitHub (Settings → Environments), todos limitados a la rama `main`:
    - `foundation`: revisores requeridos (cambia roles IAM).
    - `plan`: sin revisores.

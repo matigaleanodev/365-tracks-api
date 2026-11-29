@@ -22,7 +22,7 @@ export const xEditionUrl = (date: string) => `https://daywave.matiasgaleano.dev/
 // Solo se admite el enlace permanente. Detecta URLs explícitas y dominios en el texto editorial
 // o en los metadatos, antes de sumar el peso reservado para la única URL de la composición.
 const ADDITIONAL_URL =
-  /https?:\/\/|www\.|(?<![\p{L}\p{N}-])[\p{L}\p{N}][\p{L}\p{N}-]*\.(?:xn--[a-z0-9-]+|\p{L}{2,})(?![\p{L}\p{N}-])/iu;
+  /https?:\/\/|www\.|(?<![\p{L}\p{M}\p{N}-])[\p{L}\p{N}][\p{L}\p{M}\p{N}-]*\.(?:xn--[a-z0-9-]+|(?:\p{L}\p{M}*){2,})(?![\p{L}\p{M}\p{N}-])/iu;
 const EDITION_URL = /^https:\/\/[^/\s]+\/tracks\/\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -127,7 +127,7 @@ export function composeXPost(source: XPostSource, editionUrl: string): XPostResu
     return { ok: false, reason: 'INCOMPLETE_TRACK' };
   }
 
-  if ([title, artist, album, note].some((value) => ADDITIONAL_URL.test(value))) {
+  if ([title, artist, album, note].some((value) => ADDITIONAL_URL.test(value.normalize('NFC')))) {
     return { ok: false, reason: 'ADDITIONAL_URL' };
   }
   const hashtags = buildHashtags({ artist, album, title });

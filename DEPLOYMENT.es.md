@@ -7,28 +7,30 @@ Cómo levantar y desplegar el proyecto. Integrar en `main` despliega automática
 - Cuenta `650387442642`, región `us-east-1` (fijas en `infra/delivery.ts`).
 - Dos stacks: **`tracks365-foundation`** (bucket de assets y roles) y **`tracks365-api`** (la aplicación).
 - El stack de la API **no crea ni modifica IAM**: importa los roles que crea la fundación. Los assets van al bucket de la fundación (`CliCredentialsStackSynthesizer`).
-- Todos los roles de la fundación llevan la boundary `tracks365-ceiling`, que es la unión de sus permisos y que crea un administrador (prerrequisito, el pipeline no puede editarla).
+- Los roles de aplicación y entrega llevan respectivamente las boundaries `tracks365-runtime-ceiling` y `tracks365-delivery-ceiling`. Cada una reúne los permisos de su grupo y la administra un administrador.
 - Autenticación con OIDC de GitHub y subject inmutable (owner e id de repositorio). Sin claves de larga duración y sin variables de GitHub.
 
-| Rol                                                                                 | Lo asume                                     | Para qué                                          |
-| ----------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------- |
-| `tracks365-foundation`                                                              | workflow `foundation` (entorno `foundation`) | Gestiona el change set de la fundación            |
-| `tracks365-foundation-cloudformation`                                               | CloudFormation                               | Crea los roles (solo con la boundary) y el bucket |
-| `tracks365-prepare`                                                                 | job `plan` (entorno `plan`)                  | Sube assets y crea el change set                  |
-| `tracks365-execute`                                                                 | job `execute` (entorno `production`)         | Ejecuta el change set revisado                    |
-| `tracks365-cloudformation`                                                          | CloudFormation                               | Crea los recursos de la API                       |
-| `tracks365-secrets`                                                                 | workflow `sync-secrets` (entorno `secrets`)  | Escribe los parámetros de Spotify                 |
-| `tracks365-http`, `tracks365-generate`, `tracks365-playlist`, `tracks365-scheduler` | Lambda / Scheduler                           | Runtime, con permisos mínimos                     |
+| Rol                                                                                                    | Lo asume                                     | Para qué                                          |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------- | ------------------------------------------------- |
+| `tracks365-foundation`                                                                                 | workflow `foundation` (entorno `foundation`) | Gestiona el change set de la fundación            |
+| `tracks365-foundation-cloudformation`                                                                  | CloudFormation                               | Crea los roles (solo con la boundary) y el bucket |
+| `tracks365-prepare`                                                                                    | job `plan` (entorno `plan`)                  | Sube assets y crea el change set                  |
+| `tracks365-execute`                                                                                    | job `execute` (entorno `production`)         | Ejecuta el change set revisado                    |
+| `tracks365-cloudformation`                                                                             | CloudFormation                               | Crea los recursos de la API                       |
+| `tracks365-secrets`                                                                                    | workflow `sync-secrets` (entorno `secrets`)  | Escribe los parámetros de Spotify y X             |
+| `tracks365-http`, `tracks365-generate`, `tracks365-playlist`, `tracks365-xpost`, `tracks365-scheduler` | Lambda / Scheduler                           | Runtime, con permisos mínimos                     |
 
 ## Prerrequisitos (una vez, con permisos de administración)
 
 Los documentos están generados en `deploy/admin/` (`npm run admin:policies` los regenera; un test verifica que estén al día).
 
 1. Provider OIDC `token.actions.githubusercontent.com` en la cuenta (ya existe si otro repo lo usa).
-2. Política gestionada `tracks365-ceiling`:
+2. Políticas gestionadas para ejecución y entrega:
    ```bash
-   aws --profile PERFIL_ADMIN --region us-east-1 iam create-policy --policy-name tracks365-ceiling \
-     --policy-document file://deploy/admin/tracks365-ceiling.policy.json
+   aws --profile PERFIL_ADMIN --region us-east-1 iam create-policy --policy-name tracks365-runtime-ceiling \
+     --policy-document file://deploy/admin/tracks365-runtime-ceiling.policy.json
+   aws --profile PERFIL_ADMIN --region us-east-1 iam create-policy --policy-name tracks365-delivery-ceiling \
+     --policy-document file://deploy/admin/tracks365-delivery-ceiling.policy.json
    ```
 3. Rol de CloudFormation de la fundación:
    ```bash
@@ -50,17 +52,9 @@ Los documentos están generados en `deploy/admin/` (`npm run admin:policies` los
    - `production`: sin revisores. Integrar el release en `main` es la autorización.
    - `secrets`: sin revisores (su único workflow es manual). Lo crea `scripts/setup-github-secrets.sh`.
 
-Cuando cambian los roles (un rol nuevo o permisos nuevos), el administrador publica los documentos regenerados antes de ejecutar **foundation**: una versión nueva por defecto del ceiling y la política del rol de CloudFormation de la fundación.
+Cuando cambian los permisos de un grupo, el administrador publica una nueva versión de su boundary antes de actualizar la fundación. Usá `iam create-policy-version --set-as-default` con el ARN y el documento del grupo afectado. Si cambia la lista de roles, actualizá también la política `project` del rol de CloudFormation de la fundación a partir del documento regenerado.
 
-```bash
-aws --profile PERFIL_ADMIN --region us-east-1 iam create-policy-version --set-as-default \
-  --policy-arn arn:aws:iam::650387442642:policy/tracks365-ceiling \
-  --policy-document file://deploy/admin/tracks365-ceiling.policy.json
-aws --profile PERFIL_ADMIN --region us-east-1 iam put-role-policy --role-name tracks365-foundation-cloudformation --policy-name project \
-  --policy-document file://deploy/admin/tracks365-foundation-cloudformation.policy.json
-```
-
-Una política gestionada guarda como máximo cinco versiones: si hace falta, borrar antes la más vieja que no sea la por defecto (`iam list-policy-versions`, `iam delete-policy-version`). No puede superar 6144 caracteres sin espacios: `npm run admin:policies` compacta el ceiling sin cambiar sus permisos y un test verifica el tamaño.
+Cada política gestionada admite hasta cinco versiones y 6144 caracteres sin espacios. El generador compacta las boundaries sin modificar sus permisos y un test verifica la cuota. Conservá la versión necesaria para rollback.
 
 En cada comando, reemplazá `PERFIL_ADMIN` por un perfil local de AWS CLI con los permisos de administración necesarios. Antes de cada mutación, verificá la identidad y comprobá la cuenta y la región de destino:
 
@@ -74,14 +68,14 @@ La cuenta debe ser `650387442642` y la región `us-east-1`; si no coinciden, no 
 
 Los workflows solo corren desde `main`, así que primero hace falta un release (`release/x.x.x` → `main`).
 
-1. Ejecutar el workflow **foundation** y aprobar el entorno `foundation`. Crea el bucket y los ocho roles. Sigue siendo manual: cambia roles de entrega.
+1. Ejecutar el workflow **foundation** y aprobar el entorno `foundation`. Crea el bucket y los roles. Sigue siendo manual: cambia roles de entrega.
 2. Integrar el release en `main` dispara **deploy**. El job `plan` valida, empaqueta, sube los assets y crea el change set (queda resumido en la página del run); el job `execute` ejecuta ese mismo change set sin otra aprobación; después el job `release` publica el tag y la release de GitHub `v<versión de package.json>` si todavía no existen. **deploy** también puede ejecutarse a mano desde `main`, con la misma configuración y sin inputs.
 
 El job `plan` se detiene si el change set toca IAM o elimina o reemplaza la tabla.
 
 ### Cambios de roles antes de un release
 
-El stack de la API importa sus roles, así que un release cuyo código necesita un rol o permisos nuevos tiene que encontrarlos ya creados. Los workflows solo corren desde `main`, que todavía tiene el release anterior, así que un administrador actualiza la fundación **antes** de integrar ese release, desde la rama del release, con el mismo template y las mismas comprobaciones que el workflow (después de publicar el ceiling y la política regenerados, ver Prerrequisitos):
+El stack de la API importa sus roles, así que un release cuyo código necesita un rol o permisos nuevos tiene que encontrarlos ya creados. Los workflows solo corren desde `main`, que todavía tiene el release anterior, así que un administrador actualiza la fundación **antes** de integrar ese release, desde la rama del release, con el mismo template y las mismas comprobaciones que el workflow (después de publicar las boundaries y la política regeneradas, ver Prerrequisitos):
 
 ```bash
 npm ci && npm run synth:foundation
@@ -99,6 +93,13 @@ aws $P cloudformation wait stack-update-complete --stack-name $S
 
 Con el release ya en `main`, el workflow **foundation** no encontraría nada que cambiar; solo hace falta para el próximo cambio de roles que pase por `main`.
 
+### Migración desde una única boundary
+
+1. Guardá el template en uso de `tracks365-foundation`, la política `project` de su rol de CloudFormation y la versión activa de `tracks365-ceiling`. Creá las dos boundaries nuevas sin tocar la anterior.
+2. Aplicá `deploy/admin/tracks365-foundation-cloudformation-transition.policy.json` como política `project` del rol de CloudFormation de la fundación. Durante la transición, el rol puede restaurar la boundary anterior únicamente a los roles preexistentes. Los roles nuevos requieren la boundary correspondiente desde su creación.
+3. Revisá y ejecutá el change set de la fundación. Los roles existentes deben actualizarse sin reemplazo y conservar sus nombres y relaciones de confianza. Verificá que el stack termine correctamente y que cada rol tenga el ARN de boundary de su grupo.
+4. Aplicá `deploy/admin/tracks365-foundation-cloudformation.policy.json` como política `project` para cerrar la transición. Conservá la boundary anterior disponible para recuperación mientras dure la ventana de rollback. Recién entonces integrá el release de la API.
+
 ## Configuración de la aplicación
 
 La configuración del despliegue está versionada en [`deploy/production.json`](deploy/production.json):
@@ -107,14 +108,16 @@ La configuración del despliegue está versionada en [`deploy/production.json`](
 {
   "corsAllowedOrigins": ["https://daywave.matiasgaleano.dev"],
   "scheduleEnabled": false,
-  "playlistScheduleEnabled": false
+  "playlistScheduleEnabled": false,
+  "xPostScheduleEnabled": false
 }
 ```
 
 - `scheduleEnabled`: reposición diaria del catálogo (00:00 UTC).
 - `playlistScheduleEnabled`: sincronización de la playlist anual (12:30 UTC).
+- `xPostScheduleEnabled`: publicación diaria en X (12:00 UTC).
 
-En el archivo **ambos schedules están deshabilitados**. Cambiar su estado, o la lista de CORS, es un cambio revisado a ese archivo que llega a producción con el siguiente release; un despliegue de código nunca los cambia por sí solo. El workflow se los pasa a CDK como contexto e ignora `PUBLISH_TIME_UTC`, `SCHEDULE_ENABLED`, `PLAYLIST_SCHEDULE_ENABLED` y `PLAYLIST_SYNC_TIME_UTC` heredadas. El job `plan` sintetiza una sola vez y falla, antes de crear el change set, si el estado sintetizado difiere del archivo; luego prepara el change set con ese mismo ensamblado verificado. El resumen del run lista cada schedule con su estado y hora UTC. Habilitá cada uno recién cuando existan sus credenciales y se haya verificado una ejecución manual. La hora de la playlist debe ser 12:00 UTC o posterior.
+En el archivo **los tres Schedulers están deshabilitados**. Cambiar su estado, o la lista de CORS, es un cambio revisado a ese archivo que llega a producción con el siguiente release; un despliegue de código nunca los cambia por sí solo. El workflow se los pasa a CDK como contexto e ignora `PUBLISH_TIME_UTC`, `SCHEDULE_ENABLED`, `PLAYLIST_SCHEDULE_ENABLED`, `PLAYLIST_SYNC_TIME_UTC` y `X_POST_SCHEDULE_ENABLED` heredadas. El job `plan` sintetiza una sola vez y falla, antes de crear el change set, si el estado sintetizado difiere del archivo; luego prepara el change set con ese mismo ensamblado verificado. El resumen del run lista cada schedule con su estado y hora UTC. Habilitá cada uno recién cuando existan sus credenciales y se haya verificado una ejecución manual. La hora de la playlist debe ser 12:00 UTC o posterior.
 
 ### Credenciales (Parameter Store)
 
@@ -129,10 +132,14 @@ Parameter Store es la fuente operativa que lee el backend: parámetros `SecureSt
 | `/tracks365/openai/api-key`                    | API key de OpenAI                                      | generate           | administrador (manual)   |
 | `/tracks365/openai/model`                      | Nombre del modelo de OpenAI a usar (obligatorio)       | generate           | administrador (manual)   |
 | `/tracks365/selection/criteria-weights`        | JSON opcional con los seis pesos de criterios          | generate           | administrador (manual)   |
+| `/tracks365/x/consumer-key`                    | Consumer Key de X                                      | xpost              | `sync-secrets`           |
+| `/tracks365/x/consumer-secret`                 | Consumer Secret de X                                   | xpost              | `sync-secrets`           |
+| `/tracks365/x/access-token`                    | Access Token de @daywave365                            | xpost              | `sync-secrets`           |
+| `/tracks365/x/access-token-secret`             | Access Token Secret de @daywave365                     | xpost              | `sync-secrets`           |
 
 #### Credenciales de Spotify: GitHub Secrets → Parameter Store
 
-La fuente de las credenciales de Spotify es el entorno `secrets` del repositorio de GitHub, con tres secretos: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` y `SPOTIFY_REFRESH_TOKEN`. El workflow manual **sync-secrets** (sin inputs, solo desde `main`) asume `tracks365-secrets` por OIDC y los copia a Parameter Store. Ese rol solo puede leer y escribir los cuatro parámetros de Spotify de arriba, y leer el historial del refresh token.
+La fuente de las credenciales de Spotify es el entorno `secrets` del repositorio de GitHub, con tres secretos: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` y `SPOTIFY_REFRESH_TOKEN`. El workflow manual **sync-secrets** (sin inputs, solo desde `main`) asume `tracks365-secrets` por OIDC y los copia a Parameter Store. Para Spotify, ese rol lee y escribe los cuatro parámetros indicados y lee solo el historial del refresh token.
 
 - Valida que estén los tres secretos y que no estén vacíos antes de escribir nada; nunca escribe un valor vacío.
 - Es idempotente: escribe solo lo que difiere e imprime solo nombres de parámetros y acciones (`created`, `updated`, `unchanged`, `kept-rotated`).
@@ -161,6 +168,10 @@ bash -c 'read -rs -p "API key de OpenAI: " key; echo; [[ -n $key ]] || exit 1
 aws --profile PERFIL_ADMIN --region us-east-1 ssm put-parameter --type SecureString --overwrite \
   --name /tracks365/openai/model --value "<modelo>"
 ```
+
+#### Credenciales de X
+
+Cargá los cuatro secretos de OAuth 1.0a con [el procedimiento de publicaciones en X](docs/x-posts.es.md#operación). El workflow verifica `GET /2/users/me` antes de sincronizar. Usá la comprobación de identidad del operador después de sincronizar y antes de autorizar publicaciones reales.
 
 ### Configuración manual en Spotify Developer
 
@@ -196,12 +207,14 @@ Probalo con `curl -i -H "Origin: https://<origen>" <url-api>/api/tracks` y busc�
 Los datos no forman parte de ningún rollback: la tabla tiene `DeletionPolicy: Retain` y recuperación point-in-time, y ningún paso de esta sección la modifica.
 
 - **Falla el despliegue.** Si el change set falla, CloudFormation vuelve solo al template anterior y el job `execute` termina en error. Antes de reintentar, leé el estado real del stack (`aws --profile PERFIL_AUTORIZADO --region us-east-1 cloudformation describe-stacks --stack-name tracks365-api`): `UPDATE_ROLLBACK_COMPLETE` admite un nuevo despliegue; cualquier otro estado se revisa a mano. Un workflow fallido después de `execute` no implica que producción haya quedado sin cambios.
-- **Una versión publicada falla.** La corrección es un `release/x.x.x` nuevo hacia `main` con el arreglo o la reversión del cambio; el merge lo despliega con las mismas verificaciones. Para frenar los procesos editoriales, ese release deja `scheduleEnabled` y `playlistScheduleEnabled` en `false`. Una reversión conserva en `corsAllowedOrigins` el origen del frontend publicado mientras lo use, y el test de configuración lo exige.
+- **Una versión publicada falla.** La corrección es un `release/x.x.x` nuevo hacia `main` con el arreglo o la reversión del cambio; el merge lo despliega con las mismas verificaciones. Para frenar los procesos editoriales, ese release deja los tres flags de Scheduler en `false`. Una reversión conserva en `corsAllowedOrigins` el origen del frontend publicado mientras lo use, y el test de configuración lo exige.
 - **Orden obligatorio para revertir permisos.** Los roles se agregan, nunca se reemplazan: una versión anterior de la API funciona con una fundación más nueva, pero no al revés. Revertir en este orden, cada paso después de que el anterior terminó bien:
   1. La API, a una versión que ya no use los roles ni los permisos nuevos (un release; mientras tanto CloudFormation necesita esos permisos para borrar los recursos que sobran).
-  2. La fundación, con un change set del template anterior guardado y los mismos comandos de "Cambios de roles antes de un release". En este caso el change set puede incluir `Remove` solo de los roles que agregó el release revertido y que la API ya no usa; ningún reemplazo ni cambio en el bucket.
-  3. La política `project` de `tracks365-foundation-cloudformation`, con `iam put-role-policy` y la copia guardada antes del cambio (la anterior no puede borrar los roles nuevos).
-  4. El ceiling: `iam list-policy-versions` y `iam set-default-policy-version --version-id vN` sobre `tracks365-ceiling` (las versiones anteriores se conservan).
+  2. Para revertir a la boundary única, verificá que la política anterior siga disponible con la versión guardada y restaurá primero la política transitoria del rol de CloudFormation de la fundación.
+  3. La fundación, con un change set del template anterior guardado y los mismos comandos de "Cambios de roles antes de un release". En este caso el change set puede incluir `Remove` solo de los roles que agregó el release revertido y que la API ya no usa; ningún reemplazo ni cambio en el bucket.
+  4. La política `project` de `tracks365-foundation-cloudformation`, con `iam put-role-policy` y la copia guardada antes del cambio (la anterior no puede borrar los roles nuevos).
+  5. Si cambió una versión de los ceilings, seleccioná la versión guardada con `iam set-default-policy-version` en la política correspondiente. Conservá cualquier boundary que todavía use un rol.
+- **Falla al migrar la fundación.** La política transitoria permite que CloudFormation restaure la boundary de los roles existentes. Mantenela hasta verificar `UPDATE_ROLLBACK_COMPLETE`, comprobá los ARN en uso y restaurá la política administrativa guardada si cancelás la migración. Si el stack queda en `UPDATE_ROLLBACK_FAILED`, un administrador debe comprobar que la boundary anterior y la política transitoria sigan disponibles antes de continuar el rollback.
 - **Rollback trabado.** Si un rollback de `tracks365-api` queda en `UPDATE_ROLLBACK_FAILED`, un administrador lo destraba con `cloudformation continue-update-rollback --stack-name tracks365-api` (y `--resources-to-skip` solo para recursos que se verificaron a mano); `tracks365-execute` no tiene ese permiso.
 
 ## Señales de salud del catálogo

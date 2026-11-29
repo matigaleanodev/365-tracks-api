@@ -20,6 +20,7 @@ export function buildDevFixtures(now: Date, days = 5): DailyTrack[] {
       selectionCriterion: 'development-fixture',
       // La API solo publica canciones completas: la descripción es obligatoria.
       description: `Descripción ficticia ${number} para desarrollo local, sin relación con ninguna canción real.`,
+      descriptionEn: `Fictional note ${number} for local development. It describes a sample only.`,
       createdAt: now.toISOString(),
     };
     if (number % 2 === 1) {

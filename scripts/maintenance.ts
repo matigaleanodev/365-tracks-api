@@ -7,7 +7,7 @@
 //   AWS_PROFILE=<perfil> node scripts/maintenance.ts replace --date=2027-03-01 --file=nueva.json [--write]
 // `remove` y `replace` rechazan fechas que ya empezaron en alguna zona (UTC+14).
 //   AWS_PROFILE=<perfil> node scripts/maintenance.ts edit-description --date=2027-03-01 \
-//     --description-file=nueva.txt [--expected-file=actual.txt] [--write]   (sin --write: compara)
+//     --description-file=nueva.txt [--expected-file=actual.txt] [--english] [--write]   (sin --write: compara)
 // Correr con TODOS los escritores detenidos (schedules, load-track): la auditoría es una instantánea. `reindex` es obligatorio antes de habilitar los
 // escritores si la tabla ya tenía canciones. Nunca borra ni reasigna: informa los conflictos.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -38,6 +38,7 @@ const { values, positionals } = parseArgs({
     date: { type: 'string' },
     'description-file': { type: 'string' },
     'expected-file': { type: 'string' },
+    english: { type: 'boolean', default: false },
     plan: { type: 'string' },
     file: { type: 'string' },
     'plan-out': { type: 'string' },
@@ -123,6 +124,7 @@ const date = values.date;
 if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) fail('--date=YYYY-MM-DD is required');
 
 if (command === 'edit-description') {
+  const field = values.english ? 'descriptionEn' : 'description';
   const descriptionFile = values['description-file'];
   if (!descriptionFile) fail('--description-file=<path> is required');
   // Archivos UTF-8 en vez de argumentos: evitan problemas de comillas del shell.
@@ -141,7 +143,7 @@ if (command === 'edit-description') {
     );
     if (!Item) fail(`not-found · ${date}`);
     const issues = findDescriptionIssues(newDescription);
-    console.log(`current:  ${String(Item.description)}\nnew:      ${newDescription}`);
+    console.log(`current:  ${String(Item[field])}\nnew:      ${newDescription}`);
     console.log(
       issues.length > 0 ? `invalid: ${issues.join('; ')}` : 'valid: add --write to apply',
     );
@@ -150,6 +152,7 @@ if (command === 'edit-description') {
 
   const result = await editTrackDescription(client, TABLE_NAME, {
     date,
+    field,
     newDescription,
     ...(expectedDescription !== undefined && { expectedDescription }),
   });

@@ -8,6 +8,7 @@ export interface StackConfig {
   playlistSyncTime: { hour: number; minute: number };
   /** Independiente de `scheduleEnabled`: cada proceso se habilita por separado. */
   playlistScheduleEnabled: boolean;
+  xPostScheduleEnabled: boolean;
 }
 
 type ContextReader = (key: string) => unknown;
@@ -33,6 +34,9 @@ export function resolveStackConfig(
     ),
     playlistScheduleEnabled: parseBoolean(
       read('playlistScheduleEnabled', 'PLAYLIST_SCHEDULE_ENABLED') ?? 'false',
+    ),
+    xPostScheduleEnabled: parseBoolean(
+      read('xPostScheduleEnabled', 'X_POST_SCHEDULE_ENABLED') ?? 'false',
     ),
   };
 }

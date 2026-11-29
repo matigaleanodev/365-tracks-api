@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Carga (o rota) las credenciales de Spotify en GitHub Actions Secrets, entorno `secrets` del
+# Carga (o rota) las credenciales de Spotify o X en GitHub Actions Secrets, entorno `secrets` del
 # repositorio. Interactivo; se puede repetir. Uso, desde WSL y en la raíz del repo:
-#   bash scripts/setup-github-secrets.sh
+#   bash scripts/setup-github-secrets.sh [--x]
 # Requisitos: gh autenticado con permiso de administración del repo, Node 24 y `npm ci` hecho.
 # Los valores se piden sin eco y viajan a `gh` por stdin: no quedan en el historial, en la línea de
 # comandos ni en archivos. El script no imprime ningún valor.
@@ -10,6 +10,8 @@ set -euo pipefail
 
 REPO='matigaleanodev/365-tracks-api'
 ENVIRONMENT='secrets'
+[[ $# -eq 0 || ( $# -eq 1 && "$1" == --x ) ]] ||
+  { echo 'Uso: bash scripts/setup-github-secrets.sh [--x]' >&2; exit 1; }
 cd "$(dirname "$0")/.."
 
 say() { printf '\n%s\n' "$*"; }
@@ -68,6 +70,19 @@ ONLY_MAIN='{"protected_branches": false, "custom_branch_policies": true}'
 
 restrict_to_main "$ENVIRONMENT" "{\"deployment_branch_policy\": $ONLY_MAIN}"
 echo "Entorno $ENVIRONMENT listo (solo main, sin revisores)."
+
+if [[ ${1:-} == --x ]]; then
+  x_key=$(read_secret 'X_CONSUMER_KEY')
+  x_secret=$(read_secret 'X_CONSUMER_SECRET')
+  x_token=$(read_secret 'X_ACCESS_TOKEN')
+  x_token_secret=$(read_secret 'X_ACCESS_TOKEN_SECRET')
+  set_secret X_CONSUMER_KEY "$x_key"
+  set_secret X_CONSUMER_SECRET "$x_secret"
+  set_secret X_ACCESS_TOKEN "$x_token"
+  set_secret X_ACCESS_TOKEN_SECRET "$x_token_secret"
+  echo 'Credenciales de X guardadas en el entorno secrets.'
+  exit 0
+fi
 
 if ask '¿Quitar los revisores del entorno production (el merge del release autoriza el deploy)?'; then
   # Sin revisores, lo único que impide desplegar desde otra rama es que `plan` y `production` solo

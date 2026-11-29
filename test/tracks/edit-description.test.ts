@@ -74,7 +74,8 @@ function fake(
           throw new ConditionalCheckFailedException({ message: 'condition', $metadata: {} });
         }
         expect(command.input.UpdateExpression).toBe('SET #description = :new');
-        if (current) current.description = command.input.ExpressionAttributeValues?.[':new'];
+        const field = command.input.ExpressionAttributeNames?.['#description'];
+        if (current && field) current[field] = command.input.ExpressionAttributeValues?.[':new'];
         return {};
       }
       throw new Error('operación no soportada');
@@ -86,6 +87,21 @@ function fake(
 const snapshot = (items: Map<string, Item>) => structuredClone([...items.entries()]);
 
 describe('editTrackDescription', () => {
+  it('edita solo la nota en inglés cuando se selecciona ese campo', async () => {
+    const { client, items } = fake();
+    const newDescription = 'We picked this song for its patient, unhurried rhythm.';
+    const result = await editTrackDescription(client, TABLE, {
+      date: '2027-03-01',
+      field: 'descriptionEn',
+      newDescription,
+    });
+    expect(result).toEqual({ status: 'updated', previous: undefined });
+    expect(items.get('TRACK|2027-03-01')).toMatchObject({
+      description: OLD,
+      descriptionEn: newDescription,
+    });
+  });
+
   it('una descripción inválida no toca la tabla', async () => {
     const { client, items, calls } = fake();
     const before = JSON.stringify([...items.entries()]);

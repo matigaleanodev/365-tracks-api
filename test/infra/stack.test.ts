@@ -21,6 +21,7 @@ const baseConfig: StackConfig = {
   scheduleEnabled: false,
   playlistSyncTime: { hour: 12, minute: 30 },
   playlistScheduleEnabled: false,
+  xPostScheduleEnabled: false,
 };
 
 function synth(config: StackConfig = baseConfig): Template {
@@ -31,6 +32,7 @@ function synth(config: StackConfig = baseConfig): Template {
       api: Code.fromInline('x'),
       generateDailyTrack: Code.fromInline('x'),
       syncPlaylist: Code.fromInline('x'),
+      xPost: Code.fromInline('x'),
     },
   });
   return Template.fromStack(stack);
@@ -68,9 +70,9 @@ describe('Tracks365ApiStack', () => {
     });
   });
 
-  it('crea tres Lambdas ARM64 con Node.js 24', () => {
+  it('crea cuatro Lambdas ARM64 con Node.js 24', () => {
     const template = synth();
-    template.resourceCountIs('AWS::Lambda::Function', 3);
+    template.resourceCountIs('AWS::Lambda::Function', 4);
     template.allResourcesProperties('AWS::Lambda::Function', {
       Runtime: 'nodejs24.x',
       Architectures: ['arm64'],
@@ -121,7 +123,7 @@ describe('Tracks365ApiStack', () => {
 
   it('programa la playlist a las 12:30 UTC, deshabilitada por defecto y separada de la reposición', () => {
     const template = synth();
-    template.resourceCountIs('AWS::Scheduler::Schedule', 2);
+    template.resourceCountIs('AWS::Scheduler::Schedule', 3);
     template.hasResourceProperties('AWS::Scheduler::Schedule', {
       Name: PLAYLIST_SCHEDULE_NAME,
       ScheduleExpression: 'cron(30 12 * * ? *)',
@@ -156,6 +158,40 @@ describe('Tracks365ApiStack', () => {
     });
   });
 
+  it('programa X a las 12:00 UTC, deshabilitado e independiente', () => {
+    synth().allResourcesProperties('AWS::Scheduler::Schedule', { State: 'DISABLED' });
+    synth().hasResourceProperties('AWS::Scheduler::Schedule', {
+      Name: 'tracks365-x-post',
+      ScheduleExpression: 'cron(0 12 * * ? *)',
+      ScheduleExpressionTimezone: 'UTC',
+      State: 'DISABLED',
+      Target: Match.objectLike({
+        Input: JSON.stringify({ scheduledTime: '<aws.scheduler.scheduled-time>' }),
+        RoleArn: roleArn('scheduler'),
+      }),
+    });
+    synth({ ...baseConfig, xPostScheduleEnabled: true }).hasResourceProperties(
+      'AWS::Scheduler::Schedule',
+      { Name: 'tracks365-x-post', State: 'ENABLED' },
+    );
+    synth({
+      ...baseConfig,
+      scheduleEnabled: true,
+      playlistScheduleEnabled: true,
+    }).hasResourceProperties('AWS::Scheduler::Schedule', {
+      Name: 'tracks365-x-post',
+      State: 'DISABLED',
+    });
+    synth().hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: 'tracks365-api-xpost',
+      Role: roleArn('xpost'),
+      Timeout: 30,
+      Environment: Match.objectLike({
+        Variables: Match.objectLike({ SSM_PARAMETER_PREFIX: SSM_PREFIX }),
+      }),
+    });
+  });
+
   it('acota el timeout y los parámetros de las Lambdas de música', () => {
     const template = synth();
     template.hasResourceProperties('AWS::Lambda::Function', {
@@ -180,7 +216,7 @@ describe('Tracks365ApiStack', () => {
       (fn) => fn.Properties.Role,
     );
     expect(roles.sort()).toEqual(
-      [roleArn('generate'), roleArn('http'), roleArn('playlist')].sort(),
+      [roleArn('generate'), roleArn('http'), roleArn('playlist'), roleArn('xpost')].sort(),
     );
     template.hasResourceProperties('AWS::Scheduler::Schedule', {
       Name: SCHEDULE_NAME,
@@ -194,12 +230,14 @@ describe('Tracks365ApiStack', () => {
     const names = Object.values(template.findResources('AWS::Lambda::Function'))
       .map((fn) => fn.Properties.FunctionName)
       .sort();
-    expect(names).toEqual([FUNCTIONS.generate, FUNCTIONS.http, FUNCTIONS.playlist].sort());
+    expect(names).toEqual(
+      [FUNCTIONS.generate, FUNCTIONS.http, FUNCTIONS.playlist, FUNCTIONS.xpost].sort(),
+    );
     const groups = Object.values(template.findResources('AWS::Logs::LogGroup'))
       .map((group) => group.Properties.LogGroupName)
       .sort();
     expect(groups).toEqual(
-      [FUNCTIONS.generate, FUNCTIONS.http, FUNCTIONS.playlist]
+      [FUNCTIONS.generate, FUNCTIONS.http, FUNCTIONS.playlist, FUNCTIONS.xpost]
         .map((n) => `/aws/lambda/${n}`)
         .sort(),
     );

@@ -50,6 +50,8 @@ Success responses:
 { "data": [ ... ], "pagination": { "limit": 30, "nextCursor": "..." } } // nextCursor is null on the last page
 ```
 
+Published detail responses (`GET /api/tracks/:date`) include `descriptionEn` when the edition has an English editorial note. It conveys the same reason for choosing the song as `description`, the Spanish note. The same publication visibility rules apply. [X posts](docs/x-posts.md).
+
 `limit` is an integer between 1 and 100 (default 30). `cursor` is opaque: request the next page with the `nextCursor` you received.
 
 Errors returned by the handler always use this shape:

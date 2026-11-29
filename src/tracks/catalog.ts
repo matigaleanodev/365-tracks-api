@@ -1,5 +1,7 @@
+import { composeXPost, xEditionUrl } from '../x-posts/post-text.ts';
 import { TimeBudgetExhaustedError, type TimeBudget } from '../shared/time-budget.ts';
 import { addDays, getEditorialDate, type IsoDate } from '../shared/dates.ts';
+import { findDescriptionIssues } from './description.ts';
 import { findIncompleteFields } from './completeness.ts';
 import { generateDailyTrack, type GenerateDailyTrackDependencies } from './generate-daily-track.ts';
 import { PUBLICATION_START_DATE } from './publication.ts';
@@ -23,7 +25,12 @@ export function getCatalogWindow(
   return Array.from({ length: windowDays }, (_, index) => addDays(first, index));
 }
 
+type CatalogXPostIssue =
+  | { date: IsoDate; reason: 'MISSING_ENGLISH_NOTE' | 'INVALID_ENGLISH_NOTE' | 'INCOMPLETE_TRACK' }
+  | { date: IsoDate; reason: 'TOO_LONG'; weight: number };
+
 export interface CatalogStatus {
+  xPostIssues: CatalogXPostIssue[];
   from: IsoDate;
   to: IsoDate;
   /** Con todos los metadatos y una descripción válida: lista para publicar. */
@@ -43,6 +50,7 @@ export async function getCatalogStatus(
   const prepared: IsoDate[] = [];
   const incomplete: IsoDate[] = [];
   const missing: IsoDate[] = [];
+  const xPostIssues: CatalogXPostIssue[] = [];
   window.forEach((date, index) => {
     const track = found[index];
     if (!track) {
@@ -51,9 +59,30 @@ export async function getCatalogStatus(
       incomplete.push(date);
     } else {
       prepared.push(date);
+      if (track.descriptionEn === undefined || track.descriptionEn === '') {
+        xPostIssues.push({ date, reason: 'MISSING_ENGLISH_NOTE' });
+      } else if (findDescriptionIssues(track.descriptionEn).length > 0) {
+        xPostIssues.push({ date, reason: 'INVALID_ENGLISH_NOTE' });
+      } else {
+        const post = composeXPost({ ...track, note: track.descriptionEn }, xEditionUrl(date));
+        if (!post.ok) {
+          xPostIssues.push(
+            post.reason === 'TOO_LONG'
+              ? { date, reason: post.reason, weight: post.weight }
+              : { date, reason: post.reason },
+          );
+        }
+      }
     }
   });
-  return { from: window[0] ?? '', to: window.at(-1) ?? '', prepared, incomplete, missing };
+  return {
+    from: window[0] ?? '',
+    to: window.at(-1) ?? '',
+    prepared,
+    incomplete,
+    missing,
+    xPostIssues,
+  };
 }
 
 export type ReplenishOutcome =

@@ -17,6 +17,7 @@ import {
   SCHEDULE_NAME,
   SSM_PREFIX,
   TABLE_NAME,
+  X_POST_SCHEDULE_NAME,
   type RoleName,
 } from './delivery.ts';
 
@@ -24,6 +25,7 @@ export interface LambdaCode {
   api: lambda.Code;
   generateDailyTrack: lambda.Code;
   syncPlaylist: lambda.Code;
+  xPost: lambda.Code;
 }
 
 export interface Tracks365ApiStackProps extends StackProps {
@@ -47,6 +49,7 @@ export class Tracks365ApiStack extends Stack {
       api: builtCode('api'),
       generateDailyTrack: builtCode('generate-daily-track'),
       syncPlaylist: builtCode('sync-playlist'),
+      xPost: builtCode('x-post'),
     };
 
     // Un ítem por fecha: pk constante + sk = fecha. Permite GetItem por fecha, Query ordenado
@@ -110,6 +113,16 @@ export class Tracks365ApiStack extends Stack {
       logGroup: this.logGroup('SyncPlaylistLogs', FUNCTIONS.playlist),
     });
 
+    const xPostFunction = new lambda.Function(this, 'XPostFunction', {
+      ...commonFunctionProps,
+      functionName: FUNCTIONS.xpost,
+      code: code.xPost,
+      timeout: Duration.seconds(30),
+      environment: { ...commonFunctionProps.environment, SSM_PARAMETER_PREFIX: SSM_PREFIX },
+      role: this.importRole('XPostRole', 'xpost'),
+      logGroup: this.logGroup('XPostLogs', FUNCTIONS.xpost),
+    });
+
     const httpApi = new apigwv2.HttpApi(this, 'HttpApi', {
       apiName: API_NAME,
       createDefaultStage: false,
@@ -166,6 +179,21 @@ export class Tracks365ApiStack extends Stack {
         input: JSON.stringify({ source: 'eventbridge-scheduler' }),
         // Sincronizar es idempotente (lee la playlist antes de agregar): reintentar es seguro.
         retryPolicy: { maximumRetryAttempts: 2, maximumEventAgeInSeconds: 3600 },
+      },
+    });
+
+    new scheduler.CfnSchedule(this, 'XPostSchedule', {
+      name: X_POST_SCHEDULE_NAME,
+      description: 'Publica en X la edición del día a las 12:00 UTC.',
+      scheduleExpression: 'cron(0 12 * * ? *)',
+      scheduleExpressionTimezone: 'UTC',
+      flexibleTimeWindow: { mode: 'OFF' },
+      state: config.xPostScheduleEnabled ? 'ENABLED' : 'DISABLED',
+      target: {
+        arn: xPostFunction.functionArn,
+        roleArn: roleArn('scheduler'),
+        input: JSON.stringify({ scheduledTime: '<aws.scheduler.scheduled-time>' }),
+        retryPolicy: { maximumRetryAttempts: 0, maximumEventAgeInSeconds: 3600 },
       },
     });
 

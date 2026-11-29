@@ -1,5 +1,5 @@
 import { SSMClient } from '@aws-sdk/client-ssm';
-import { SSM_PREFIX } from '../infra/delivery.ts';
+import { REGION, SSM_PREFIX } from '../infra/delivery.ts';
 import { PARAMETER_KEYS, parameterName, SsmParameterStore } from '../src/config/parameters.ts';
 import { createXClient } from '../src/x-posts/x-client.ts';
 
@@ -32,7 +32,7 @@ async function syncXSecrets() {
     [parameterName(SSM_PREFIX, xAccessToken), accessToken],
     [parameterName(SSM_PREFIX, xAccessTokenSecret), accessTokenSecret],
   ] as const;
-  const store = new SsmParameterStore(new SSMClient({}));
+  const store = new SsmParameterStore(new SSMClient({ region: REGION }));
   const current = await store.getMany(parameters.map(([name]) => name));
   for (const [name, value] of parameters) {
     if (current.get(name) !== value) await store.put(name, value);

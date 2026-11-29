@@ -120,7 +120,9 @@ if (command === 'list') {
           ? 'falta nota en inglés'
           : issue.reason === 'INVALID_ENGLISH_NOTE'
             ? 'la nota en inglés no es válida'
-            : 'el post requiere tres hashtags únicos';
+            : issue.reason === 'EMOJI_NOT_ALLOWED'
+              ? 'el post contiene emojis'
+              : 'el post requiere tres hashtags únicos';
     console.log(`${issue.date} · X · ${message}`);
   }
 } else {

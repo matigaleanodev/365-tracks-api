@@ -44,7 +44,14 @@ export function signXRequest(
   return `OAuth ${header}`;
 }
 
-export type XFailure = 'AUTH' | 'CREDITS' | 'RATE_LIMIT' | 'DUPLICATE' | 'AMBIGUOUS' | 'REJECTED';
+export type XFailure =
+  | 'AUTH'
+  | 'CREDITS'
+  | 'RATE_LIMIT'
+  | 'DUPLICATE'
+  | 'AMBIGUOUS'
+  | 'REJECTED'
+  | 'RESERVATION_EXPIRED';
 
 export class XRequestError extends Error {
   readonly reason: XFailure;
@@ -74,12 +81,19 @@ export interface XTimelinePost {
 }
 
 export function createXClient(credentials: XCredentials, fetcher: typeof fetch = fetch) {
-  async function request(method: 'GET' | 'POST' | 'DELETE', path: string, text?: string) {
+  async function request(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    text?: string,
+    deadline = Infinity,
+  ) {
     const url = new URL(path, 'https://api.x.com');
     const authorization = signXRequest(method, url, credentials, {
       nonce: randomUUID(),
       timestamp: Math.floor(Date.now() / 1000),
     });
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new XRequestError('RESERVATION_EXPIRED', undefined, undefined, true);
     let response: Response;
     try {
       response = await fetcher(url, {
@@ -90,7 +104,7 @@ export function createXClient(credentials: XCredentials, fetcher: typeof fetch =
         },
         ...(text !== undefined && { body: JSON.stringify({ text }) }),
         redirect: 'error',
-        signal: AbortSignal.timeout(5_000),
+        signal: AbortSignal.timeout(Math.min(5_000, remaining)),
       });
     } catch {
       throw new XRequestError('AMBIGUOUS');
@@ -145,14 +159,14 @@ export function createXClient(credentials: XCredentials, fetcher: typeof fetch =
 
   return {
     verifyIdentity,
-    async publish(text: string): Promise<string> {
+    async publish(text: string, deadline: number): Promise<string> {
       try {
         await verifyIdentity();
       } catch (error) {
         if (!(error instanceof XRequestError)) throw error;
         throw new XRequestError(error.reason, error.status, error.rateLimitReset, true);
       }
-      const { data } = await request('POST', '/2/tweets', text);
+      const { data } = await request('POST', '/2/tweets', text, deadline);
       if (Array.isArray(data) || typeof data?.id !== 'string' || !/^\d+$/.test(data.id)) {
         throw new XRequestError('AMBIGUOUS');
       }

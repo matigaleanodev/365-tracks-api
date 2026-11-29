@@ -126,6 +126,13 @@ describe('composeXPost', () => {
     });
   });
 
+  it('rechaza emojis sin editar el texto aunque el post entre en el límite', () => {
+    expect(composeXPost({ ...SLIDE_AWAY, note: `${SLIDE_AWAY.note} ❤️` }, URL)).toEqual({
+      ok: false,
+      reason: 'EMOJI_NOT_ALLOWED',
+    });
+  });
+
   it.each(['1994', 'Oasis'])(
     'rechaza la publicación si el álbum %s no aporta un hashtag único',
     (album) => {

@@ -26,7 +26,11 @@ export function getCatalogWindow(
 }
 
 type CatalogXPostIssue =
-  | { date: IsoDate; reason: 'MISSING_ENGLISH_NOTE' | 'INVALID_ENGLISH_NOTE' | 'INCOMPLETE_TRACK' }
+  | {
+      date: IsoDate;
+      reason:
+        'MISSING_ENGLISH_NOTE' | 'INVALID_ENGLISH_NOTE' | 'INCOMPLETE_TRACK' | 'EMOJI_NOT_ALLOWED';
+    }
   | { date: IsoDate; reason: 'TOO_LONG'; weight: number };
 
 export interface CatalogStatus {

@@ -38,7 +38,7 @@ export function createXPostDependencies(env: NodeJS.ProcessEnv) {
     repository: new DynamoTrackRepository(dynamo, tableName),
     store: createDynamoXPostStore(dynamo, tableName),
     client: {
-      publish: async (text: string) => {
+      publish: async (text: string, deadline: number) => {
         const x = await getClient().catch((error: unknown) => {
           throw new XRequestError(
             error instanceof MissingParameterError ? 'AUTH' : 'AMBIGUOUS',
@@ -47,7 +47,7 @@ export function createXPostDependencies(env: NodeJS.ProcessEnv) {
             true,
           );
         });
-        return x.publish(text);
+        return x.publish(text, deadline);
       },
       verifyIdentity: async () => (await getClient()).verifyIdentity(),
       delete: async (id: string) => (await getClient()).delete(id),

@@ -30,12 +30,31 @@ describe('X client', () => {
   it('rechaza la cuenta incorrecta antes de enviar un POST', async () => {
     const fetcher = vi.fn(async () => Response.json({ data: { id: '123', username: 'other' } }));
     const client = createXClient(credentials, fetcher);
-    await expect(client.publish('Test')).rejects.toMatchObject({ reason: 'AUTH' });
+    await expect(client.publish('Test', Infinity)).rejects.toMatchObject({ reason: 'AUTH' });
     expect(fetcher).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenCalledWith(
       expect.objectContaining({ pathname: '/2/users/me' }),
       expect.objectContaining({ method: 'GET' }),
     );
+  });
+
+  it('no publica si la reserva venció durante la verificación de identidad', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(async () => {
+        clock.mockReturnValue(2_000);
+        return Response.json({ data: { id: '123', username: 'daywave365' } });
+      });
+      await expect(
+        createXClient(credentials, fetcher).publish('Test', 2_000),
+      ).rejects.toMatchObject({
+        reason: 'RESERVATION_EXPIRED',
+        beforeWrite: true,
+      });
+      expect(fetcher).toHaveBeenCalledOnce();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('permite completar el borrado de un ID que ya no existe en X', async () => {
@@ -60,7 +79,7 @@ describe('X client', () => {
         Response.json(body, { status, headers: { 'x-rate-limit-reset': '1795990000' } }),
       );
     const client = createXClient(credentials, fetcher);
-    await expect(client.publish('Test')).rejects.toMatchObject({
+    await expect(client.publish('Test', Infinity)).rejects.toMatchObject({
       reason,
       ...(status === 429 ? { rateLimitReset: 1795990000 } : {}),
     });

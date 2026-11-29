@@ -44,7 +44,7 @@ export interface XPostSource {
 export type XPostResult =
   | { ok: true; text: string; hashtags: string[]; weight: number }
   | { ok: false; reason: 'TOO_LONG'; weight: number }
-  | { ok: false; reason: 'INCOMPLETE_TRACK' };
+  | { ok: false; reason: 'INCOMPLETE_TRACK' | 'EMOJI_NOT_ALLOWED' };
 
 /** Peso del texto según X. Cada URL indicada, si aparece, pesa X_URL_WEIGHT. */
 export function xWeightedLength(text: string, urls: readonly string[] = []): number {
@@ -133,6 +133,7 @@ export function composeXPost(source: XPostSource, editionUrl: string): XPostResu
     hashtags.join(' '),
     editionUrl,
   ].join('\n');
+  if (/\p{RGI_Emoji}/v.test(text)) return { ok: false, reason: 'EMOJI_NOT_ALLOWED' };
   const weight = xWeightedLength(text, [editionUrl]);
 
   if (weight > X_POST_MAX_WEIGHT) return { ok: false, reason: 'TOO_LONG', weight };

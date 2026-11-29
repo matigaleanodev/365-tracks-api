@@ -7,6 +7,9 @@ import type { TrackRepository } from '../tracks/repository.ts';
 import { composeXPost, xEditionUrl } from './post-text.ts';
 import { XRequestError, type createXClient } from './x-client.ts';
 
+// Mantiene el envío muy por delante de la esperada mínima para reconciliar (15 minutos).
+const POST_RESERVATION_MS = 60_000;
+
 export type XPostStatus = 'POSTING' | 'POSTED' | 'RETRYABLE' | 'UNKNOWN' | 'BLOCKED' | 'DELETED';
 type XPostOutcome = {
   status: Exclude<XPostStatus, 'POSTING'>;
@@ -81,7 +84,10 @@ export async function publishXEdition(deps: XPublishDependencies, date: IsoDate)
     outcome = { status: 'BLOCKED', reason: draft.reason };
   } else {
     try {
-      const postId = await deps.client.publish(draft.text);
+      const postId = await deps.client.publish(
+        draft.text,
+        Date.parse(updatedAt) + POST_RESERVATION_MS,
+      );
       outcome = { status: 'POSTED', postId };
     } catch (error) {
       if (!(error instanceof XRequestError)) throw error;

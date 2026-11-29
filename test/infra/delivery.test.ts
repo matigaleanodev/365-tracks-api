@@ -123,17 +123,25 @@ describe('modelo de entrega', () => {
   it('CloudFormation queda limitado a la boundary autorizada para cada rol', () => {
     const final = statements(foundationCloudformationPolicy());
     const transition = statements(foundationCloudformationPolicy(true));
-    for (const name of ROLE_NAMES) {
-      for (const action of ['iam:CreateRole', 'iam:PutRolePermissionsBoundary']) {
-        const matches = final.filter(
-          (s) => s.Action.includes(action) && s.Resource.includes(roleArn(name)),
-        );
-        expect(matches).toHaveLength(1);
-        expect(matches[0]!.Condition).toEqual({
-          StringEquals: { 'iam:PermissionsBoundary': roleBoundary(name) },
-        });
-      }
-    }
+    const boundaryGrants = final.filter(({ Action }) =>
+      Action.some((action) =>
+        /^(?:\*|iam:.*[?*]|iam:CreateRole|iam:PutRolePermissionsBoundary)$/i.test(action),
+      ),
+    );
+    const expectedGrants = ['runtime', 'delivery'].map((group) => {
+      const roles = ROLE_NAMES.filter((name) =>
+        roleBoundary(name).endsWith('-' + group + '-ceiling'),
+      );
+      return {
+        Effect: 'Allow',
+        Action: ['iam:CreateRole', 'iam:PutRolePermissionsBoundary'],
+        Resource: roles.map(roleArn),
+        Condition: { StringEquals: { 'iam:PermissionsBoundary': roleBoundary(roles[0]!) } },
+      };
+    });
+    expect(boundaryGrants).toHaveLength(expectedGrants.length);
+    expect(boundaryGrants).toEqual(expect.arrayContaining(expectedGrants));
+    expect(transition).toEqual(expect.arrayContaining(final));
     expect(
       transition.filter(
         (statement) =>

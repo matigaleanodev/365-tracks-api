@@ -127,7 +127,7 @@ export function composeXPost(source: XPostSource, editionUrl: string): XPostResu
     return { ok: false, reason: 'INCOMPLETE_TRACK' };
   }
 
-  if ([title, artist, album, note].some((value) => ADDITIONAL_URL.test(value))) {
+  if ([title, artist, album, note].some((value) => ADDITIONAL_URL.test(value.normalize('NFC')))) {
     return { ok: false, reason: 'ADDITIONAL_URL' };
   }
   const hashtags = buildHashtags({ artist, album, title });

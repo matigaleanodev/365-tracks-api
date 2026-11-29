@@ -1,7 +1,7 @@
 # 365-tracks-api
 
 [![CI](https://img.shields.io/github/actions/workflow/status/matigaleanodev/365-tracks-api/ci.yml?style=flat-square&label=CI)](https://github.com/matigaleanodev/365-tracks-api/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-1.0.0-blue?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.0-blue?style=flat-square)
 ![Node.js](https://img.shields.io/badge/Node.js-24-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?style=flat-square&logo=awslambda&logoColor=white)
@@ -10,7 +10,7 @@
 
 Serverless backend for **365 Tracks**: a public app that publishes one song per day, the same for every visitor.
 
-[Español](README.es.md)
+[Español](README.es.md) · [Changelog](CHANGELOG.md)
 
 ## Architecture
 
@@ -18,6 +18,7 @@ Serverless backend for **365 Tracks**: a public app that publishes one song per 
 Client ──► API Gateway (HTTP API) ──► api Lambda ──► DynamoDB
 EventBridge Scheduler ──► generate-daily-track Lambda ──► DynamoDB
 EventBridge Scheduler ──► sync-playlist Lambda ──► Spotify playlist
+EventBridge Scheduler ──► xpost Lambda ──► X
 ```
 
 - `src/api`: HTTP handler, contracts, errors and pagination.
@@ -82,17 +83,18 @@ Contract types live in `src/api/contracts.ts`.
 
 ## Configuration
 
-No variable holds a secret. Spotify and OpenAI credentials live in Parameter Store (SecureString, prefix `/tracks365`) and are read only by the backend Lambdas; see [DEPLOYMENT.md](DEPLOYMENT.md).
+No variable holds a secret. Spotify, OpenAI, and X credentials live in Parameter Store (SecureString, prefix `/tracks365`) and are read only by the backend Lambdas; see [DEPLOYMENT.md](DEPLOYMENT.md).
 
-| Variable (CDK context)                        | Default | Description                                                                                                        |
-| --------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| `CORS_ALLOWED_ORIGINS` (`corsAllowedOrigins`) | empty   | Comma-separated allowed origins. Empty = no CORS. `*` is rejected; `https` only (`http` for localhost)             |
-| `PUBLISH_TIME_UTC` (`publishTimeUtc`)         | `00:00` | UTC time (`HH:mm`) at which the daily process fires                                                                |
-| `SCHEDULE_ENABLED` (`scheduleEnabled`)        | `false` | Enables the catalog replenishment schedule                                                                         |
-| `PLAYLIST_SYNC_TIME_UTC`                      | `12:30` | UTC time of the playlist sync; must be 12:00 or later                                                              |
-| `PLAYLIST_SCHEDULE_ENABLED`                   | `false` | Enables the playlist sync schedule, independent of the one above                                                   |
-| `USE_DEV_FIXTURES`                            | —       | Local only: `true` serves fictional tracks instead of an empty repository; ignored when `TRACKS_TABLE_NAME` is set |
-| `TRACKS_TABLE_NAME`                           | —       | Set by the stack on each Lambda; when present, DynamoDB is used                                                    |
+| Variable (CDK context)                             | Default | Description                                                                                                        |
+| -------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `CORS_ALLOWED_ORIGINS` (`corsAllowedOrigins`)      | empty   | Comma-separated allowed origins. Empty = no CORS. `*` is rejected; `https` only (`http` for localhost)             |
+| `PUBLISH_TIME_UTC` (`publishTimeUtc`)              | `00:00` | UTC time (`HH:mm`) at which the daily process fires                                                                |
+| `SCHEDULE_ENABLED` (`scheduleEnabled`)             | `false` | Enables the catalog replenishment schedule                                                                         |
+| `PLAYLIST_SYNC_TIME_UTC`                           | `12:30` | UTC time of the playlist sync; must be 12:00 or later                                                              |
+| `PLAYLIST_SCHEDULE_ENABLED`                        | `false` | Enables the playlist sync schedule, independent of the one above                                                   |
+| `X_POST_SCHEDULE_ENABLED` (`xPostScheduleEnabled`) | `false` | Enables the daily X publication schedule independently                                                             |
+| `USE_DEV_FIXTURES`                                 | —       | Local only: `true` serves fictional tracks instead of an empty repository; ignored when `TRACKS_TABLE_NAME` is set |
+| `TRACKS_TABLE_NAME`                                | —       | Set by the stack on each Lambda; when present, DynamoDB is used                                                    |
 
 CDK context (`-c key=value`) takes precedence over environment variables. Copy `.env.example` to `.env` (ignored by Git) for local use.
 

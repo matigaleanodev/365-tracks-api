@@ -136,6 +136,13 @@ describe('composeXPost', () => {
     },
   );
 
+  it('rechaza un dominio punycode sin protocolo en la nota', () => {
+    expect(composeXPost({ ...SLIDE_AWAY, note: 'Listen at example.xn--p1ai' }, URL)).toEqual({
+      ok: false,
+      reason: 'ADDITIONAL_URL',
+    });
+  });
+
   it('rechaza emojis sin editar el texto aunque el post entre en el límite', () => {
     expect(composeXPost({ ...SLIDE_AWAY, note: `${SLIDE_AWAY.note} ❤️` }, URL)).toEqual({
       ok: false,

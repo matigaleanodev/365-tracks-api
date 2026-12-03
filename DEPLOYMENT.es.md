@@ -15,7 +15,7 @@ Cómo levantar y desplegar el proyecto. Integrar en `main` despliega automática
 | `tracks365-foundation`                                                                                 | workflow `foundation` (entorno `foundation`) | Gestiona el change set de la fundación            |
 | `tracks365-foundation-cloudformation`                                                                  | CloudFormation                               | Crea los roles (solo con la boundary) y el bucket |
 | `tracks365-prepare`                                                                                    | job `plan` (entorno `plan`)                  | Sube assets y crea el change set                  |
-| `tracks365-execute`                                                                                    | job `execute` (entorno `production`)         | Ejecuta el change set revisado                    |
+| `tracks365-execute`                                                                                    | job `deploy` (entorno `production`)          | Ejecuta el change set revisado                    |
 | `tracks365-cloudformation`                                                                             | CloudFormation                               | Crea los recursos de la API                       |
 | `tracks365-secrets`                                                                                    | workflow `sync-secrets` (entorno `secrets`)  | Escribe los parámetros de Spotify y X             |
 | `tracks365-http`, `tracks365-generate`, `tracks365-playlist`, `tracks365-xpost`, `tracks365-scheduler` | Lambda / Scheduler                           | Runtime, con permisos mínimos                     |
@@ -75,7 +75,7 @@ La cuenta debe ser `650387442642` y la región `us-east-1`; si no coinciden, no 
 Los workflows solo corren desde `main`, así que primero hace falta un release (`release/x.x.x` → `main`).
 
 1. Ejecutar el workflow **foundation** y aprobar el entorno `foundation`. Crea el bucket y los roles. Sigue siendo manual: cambia roles de entrega.
-2. Integrar el release en `main` dispara **deploy**. El job `plan` valida, empaqueta, sube los assets y crea el change set (queda resumido en la página del run); el job `execute` ejecuta ese mismo change set sin otra aprobación; después el job `release` publica el tag y la release de GitHub `v<versión de package.json>` si todavía no existen. **deploy** también puede ejecutarse a mano desde `main`, con la misma configuración y sin inputs.
+2. Integrar el release en `main` dispara **build and deploy**. El job `validate` revisa el commit; el job `plan` empaqueta, sube los assets y crea el change set (queda resumido en la página del run); el job `deploy` ejecuta ese mismo change set sin otra aprobación; después `release.yml` publica el tag y la release de GitHub `v<versión de package.json>`, con las notas de `CHANGELOG.md`, si todavía no existen. Por último `sync-dev.yml` abre el pull request de `main` hacia `dev`. **build and deploy** también puede ejecutarse a mano desde `main`, con la misma configuración y sin inputs.
 
 El job `plan` se detiene si el change set toca IAM o elimina o reemplaza la tabla.
 
@@ -212,7 +212,7 @@ Probalo con `curl -i -H "Origin: https://<origen>" <url-api>/api/tracks` y busc�
 
 Los datos no forman parte de ningún rollback: la tabla tiene `DeletionPolicy: Retain` y recuperación point-in-time, y ningún paso de esta sección la modifica.
 
-- **Falla el despliegue.** Si el change set falla, CloudFormation vuelve solo al template anterior y el job `execute` termina en error. Antes de reintentar, leé el estado real del stack (`aws --profile PERFIL_AUTORIZADO --region us-east-1 cloudformation describe-stacks --stack-name tracks365-api`): `UPDATE_ROLLBACK_COMPLETE` admite un nuevo despliegue; cualquier otro estado se revisa a mano. Un workflow fallido después de `execute` no implica que producción haya quedado sin cambios.
+- **Falla el despliegue.** Si el change set falla, CloudFormation vuelve solo al template anterior y el job `deploy` termina en error. Antes de reintentar, leé el estado real del stack (`aws --profile PERFIL_AUTORIZADO --region us-east-1 cloudformation describe-stacks --stack-name tracks365-api`): `UPDATE_ROLLBACK_COMPLETE` admite un nuevo despliegue; cualquier otro estado se revisa a mano. Un workflow fallido después de `deploy` no implica que producción haya quedado sin cambios.
 - **Una versión publicada falla.** La corrección es un `release/x.x.x` nuevo hacia `main` con el arreglo o la reversión del cambio; el merge lo despliega con las mismas verificaciones. Para frenar los procesos editoriales, ese release deja los tres flags de Scheduler en `false`. Una reversión conserva en `corsAllowedOrigins` el origen del frontend publicado mientras lo use, y el test de configuración lo exige.
 - **Orden obligatorio para revertir permisos.** Los roles se agregan, nunca se reemplazan: una versión anterior de la API funciona con una fundación más nueva, pero no al revés. Revertir en este orden, cada paso después de que el anterior terminó bien:
   1. La API, a una versión que ya no use los roles ni los permisos nuevos (un release; mientras tanto CloudFormation necesita esos permisos para borrar los recursos que sobran).

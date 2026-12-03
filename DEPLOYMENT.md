@@ -15,7 +15,7 @@ How to set up and deploy the project. Merging into `main` deploys automatically:
 | `tracks365-foundation`                                                                                 | `foundation` workflow (environment `foundation`) | Manages the foundation change set                         |
 | `tracks365-foundation-cloudformation`                                                                  | CloudFormation                                   | Creates the roles (only with the boundary) and the bucket |
 | `tracks365-prepare`                                                                                    | `plan` job (environment `plan`)                  | Uploads assets and creates the change set                 |
-| `tracks365-execute`                                                                                    | `execute` job (environment `production`)         | Executes the reviewed change set                          |
+| `tracks365-execute`                                                                                    | `deploy` job (environment `production`)          | Executes the reviewed change set                          |
 | `tracks365-cloudformation`                                                                             | CloudFormation                                   | Creates the API resources                                 |
 | `tracks365-secrets`                                                                                    | `sync-secrets` workflow (environment `secrets`)  | Writes Spotify and X parameters                           |
 | `tracks365-http`, `tracks365-generate`, `tracks365-playlist`, `tracks365-xpost`, `tracks365-scheduler` | Lambda / Scheduler                               | Runtime, minimum permissions                              |
@@ -75,7 +75,7 @@ The account must be `650387442642` and the region `us-east-1`; do not continue o
 Workflows only run from `main`, so a release (`release/x.x.x` → `main`) is needed first.
 
 1. Run the **foundation** workflow and approve the `foundation` environment. It creates the bucket and the roles. It stays manual: it changes delivery roles.
-2. Merging the release into `main` starts **deploy**. The `plan` job validates, packages, uploads assets and creates the change set (summarized on the run page); the `execute` job executes that same change set with no further approval; the `release` job then publishes the tag and GitHub release `v<package.json version>` if they do not exist yet. **deploy** can also be run by hand from `main`, with the same configuration and no inputs.
+2. Merging the release into `main` starts **build and deploy**. The `validate` job checks the commit; the `plan` job packages, uploads assets and creates the change set (summarized on the run page); the `deploy` job executes that same change set with no further approval; `release.yml` then publishes the tag and GitHub release `v<package.json version>`, with the `CHANGELOG.md` notes, if they do not exist yet. Finally `sync-dev.yml` opens the `main` to `dev` pull request. **build and deploy** can also be run by hand from `main`, with the same configuration and no inputs.
 
 The `plan` job stops if the change set touches IAM or removes or replaces the table.
 
@@ -212,7 +212,7 @@ Test with `curl -i -H "Origin: https://<origin>" <api-url>/api/tracks` and look 
 
 Data is never part of a rollback: the table has `DeletionPolicy: Retain` and point-in-time recovery, and no step in this section touches it.
 
-- **A deployment fails.** If the change set fails, CloudFormation returns to the previous template and the `execute` job fails. Before retrying, read the real stack state (`aws --profile AUTHORIZED_PROFILE --region us-east-1 cloudformation describe-stacks --stack-name tracks365-api`): `UPDATE_ROLLBACK_COMPLETE` accepts a new deployment; any other state needs manual review. A workflow that fails after `execute` does not mean production was left unchanged.
+- **A deployment fails.** If the change set fails, CloudFormation returns to the previous template and the `deploy` job fails. Before retrying, read the real stack state (`aws --profile AUTHORIZED_PROFILE --region us-east-1 cloudformation describe-stacks --stack-name tracks365-api`): `UPDATE_ROLLBACK_COMPLETE` accepts a new deployment; any other state needs manual review. A workflow that fails after `deploy` does not mean production was left unchanged.
 - **A released version misbehaves.** The fix is a new `release/x.x.x` to `main` with the fix or a revert; the merge deploys it with the same checks. To stop the editorial jobs, that release keeps all three schedule flags at `false`. A revert keeps the published frontend origin in `corsAllowedOrigins` while the frontend uses it, and the configuration test requires it.
 - **Required order to revert permissions.** Roles are added, never replaced: an older API version works with a newer foundation, but not the other way around. Revert in this order, each step after the previous one succeeded:
   1. The API, to a version that no longer uses the new roles or permissions (a release; until then CloudFormation needs those permissions to delete the resources that are no longer declared).

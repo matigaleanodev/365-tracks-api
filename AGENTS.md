@@ -36,7 +36,13 @@ Si existe un workspace con AGENTS.md en los directorios padre, leerlo explícita
 - `dev` es la rama predeterminada y la base de todo desarrollo. Crear desde `dev` únicamente ramas `feat/<tema>` o `fix/<tema>` y devolverlas mediante PR a `dev`.
 - Para publicar una versión, crear `release/x.x.x` desde `dev` y abrir PR hacia `main`. No integrar `dev`, `feat/` ni `fix/` directamente en `main`.
 - Fuera de `dev` y `main`, solo se permiten los prefijos `feat/`, `fix/` y `release/`; no usar `codex/`. Verificar el nombre antes de crear una rama.
-- `dev` y `main` requieren PR, CI y el control `branch-policy` aprobados, conversaciones resueltas y merge commit. No hacer push directo, force-push ni borrar estas ramas.
+- `dev` y `main` requieren PR, los checks `verify` y `branch-policy`, conversaciones resueltas y merge commit; CodeRabbit revisa como integración externa. No hacer push directo, force-push ni borrar estas ramas.
 - Conservar commits pequeños y descriptivos. Títulos de commits y PR semánticos en español; cuerpo del PR concreto con alcance y validación.
 - Commit, push, merge, release y despliegue requieren autorización del pedido vigente; este archivo no los autoriza por sí solo.
 - Tras un merge autorizado, eliminar la rama remota integrada una vez comprobado que no queden cambios ni integraciones pendientes. Conservar ramas destino, tags y ramas locales.
+
+## Releases
+
+- En `release/X.Y.Z`: `npm version X.Y.Z --no-git-tag-version --allow-same-version`, notas en la sección `## X.Y.Z` de `CHANGELOG.md` y `CHANGELOG.es.md`, y `node scripts/release.mjs check release/X.Y.Z`.
+- Al integrar en `main`, `build-and-deploy.yml` valida, prepara el change set y lo ejecuta; después `release.yml` crea el tag `vX.Y.Z` y la GitHub Release. `foundation` y `sync-secrets` siguen manuales. No mueve tags ni duplica; `0.0.0` no se publica.
+- `sync-dev.yml` abre `fix/sync-main-<sha>` hacia `dev` con auto-merge. Requiere el secret `DEV_SYNC_PAT`; sin él falla e indica cómo abrir el PR a mano.

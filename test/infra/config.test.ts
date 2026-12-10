@@ -121,7 +121,7 @@ describe('orígenes CORS', () => {
 
   describe('workflow de despliegue', () => {
     const workflow = readFileSync(
-      new URL('../../.github/workflows/deploy.yml', import.meta.url),
+      new URL('../../.github/workflows/build-and-deploy.yml', import.meta.url),
       'utf8',
     );
     const config = JSON.parse(
@@ -191,12 +191,18 @@ describe('orígenes CORS', () => {
 
     it('publica la release solo después de ejecutar el change set y sin pisar una existente', () => {
       const release = workflow.slice(workflow.indexOf('\n  release:'));
-      expect(release).toContain('needs: [plan, execute]');
-      expect(release).toContain("needs.execute.result == 'success'");
+      expect(release).toContain('needs: [plan, deploy]');
+      expect(release).toContain("needs.deploy.result == 'success'");
       expect(release).toContain("needs.plan.outputs.noop == 'true'");
       expect(release).toContain('contents: write');
-      expect(release).toContain('gh release view "$tag"');
-      expect(release).toContain('--target "$GITHUB_SHA"');
+      expect(release).toContain('uses: ./.github/workflows/release.yml');
+      const publish = readFileSync(
+        new URL('../../.github/workflows/release.yml', import.meta.url),
+        'utf8',
+      );
+      // La decisión de no pisar una release existente la toma scripts/release.mjs.
+      expect(publish).toContain('node scripts/release.mjs plan');
+      expect(publish).toContain('--target "$GITHUB_SHA"');
     });
   });
 });

@@ -8,7 +8,7 @@
 set -euo pipefail
 # shellcheck disable=SC2016 # las comillas invertidas de los mensajes son literales
 
-REPO='matigaleanodev/365-tracks-api'
+REPO='matigaleanodev/daywave-api'
 ENVIRONMENT='secrets'
 [[ $# -eq 0 || ( $# -eq 1 && "$1" == --x ) ]] ||
   { echo 'Uso: bash scripts/setup-github-secrets.sh [--x]' >&2; exit 1; }

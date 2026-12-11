@@ -8,12 +8,12 @@ on:
 permissions: {}
 
 concurrency:
-  group: 365-tracks-api-release
+  group: daywave-api-release
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.repository == 'matigaleanodev/365-tracks-api' && github.ref == 'refs/heads/main'
+    if: github.repository == 'matigaleanodev/daywave-api' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

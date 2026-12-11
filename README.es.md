@@ -1,6 +1,6 @@
-# 365-tracks-api
+# daywave-api
 
-[![CI](https://img.shields.io/github/actions/workflow/status/matigaleanodev/365-tracks-api/ci.yml?style=flat-square&label=CI)](https://github.com/matigaleanodev/365-tracks-api/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/matigaleanodev/daywave-api/ci.yml?style=flat-square&label=CI)](https://github.com/matigaleanodev/daywave-api/actions/workflows/ci.yml)
 ![Versión](https://img.shields.io/badge/versi%C3%B3n-0.2.0-blue?style=flat-square)
 ![Node.js](https://img.shields.io/badge/Node.js-24-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?style=flat-square&logo=typescript&logoColor=white)

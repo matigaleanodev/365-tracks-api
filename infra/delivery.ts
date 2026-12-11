@@ -9,7 +9,7 @@ export const ACCOUNT = '650387442642';
 export const REGION = 'us-east-1';
 
 export const GITHUB_OWNER_ID = '99203645';
-export const GITHUB_REPOSITORY = 'matigaleanodev/365-tracks-api';
+export const GITHUB_REPOSITORY = 'matigaleanodev/daywave-api';
 export const GITHUB_REPOSITORY_ID = '1466117945';
 
 // Los nombres de stack de CloudFormation no pueden empezar con un número: prefijo `tracks365`.
@@ -127,6 +127,7 @@ export const githubTrust = (environment: string): Json =>
         StringEquals: {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
           // Subject inmutable (owner e id de repositorio): no se reutiliza si el repo se renombra.
+          // Conserva el nombre del repositorio de la trust policy desplegada (365-tracks-api); no es el nombre actual.
           'token.actions.githubusercontent.com:sub': `repo:matigaleanodev@${GITHUB_OWNER_ID}/365-tracks-api@${GITHUB_REPOSITORY_ID}:environment:${environment}`,
         },
       },

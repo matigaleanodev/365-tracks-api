@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   foundation:
-    if: github.repository == 'matigaleanodev/365-tracks-api' && github.ref == 'refs/heads/main'
+    if: github.repository == 'matigaleanodev/daywave-api' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: foundation
     timeout-minutes: 15

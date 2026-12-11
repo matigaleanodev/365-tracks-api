@@ -24,7 +24,7 @@ env:
 
 jobs:
   validate:
-    if: github.repository == 'matigaleanodev/365-tracks-api' && github.ref == 'refs/heads/main'
+    if: github.repository == 'matigaleanodev/daywave-api' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml

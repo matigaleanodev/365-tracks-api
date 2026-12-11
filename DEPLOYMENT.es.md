@@ -162,7 +162,7 @@ bash scripts/setup-github-secrets.sh
 El script pide los valores sin eco y los pasa a `gh secret set` por stdin, así que nada queda en el historial. Crea el entorno `secrets` limitado a `main`, puede quitar los revisores de `production` (solo después de comprobar que `main` exige pull request y de limitar `plan` y `production` a `main`), ejecuta la autorización de Spotify para obtener el refresh token (o acepta uno existente) y también puede sembrar Parameter Store en el momento con `AWS_PROFILE=architect`. Después:
 
 ```bash
-gh workflow run sync-secrets.yml --repo matigaleanodev/365-tracks-api --ref main
+gh workflow run sync-secrets.yml --repo matigaleanodev/daywave-api --ref main
 ```
 
 Los parámetros de OpenAI se siguen creando a mano. La key se lee sin eco para que no quede en el historial:

@@ -10,6 +10,7 @@ import {
   ceilingPolicy,
   foundationCloudformationPolicy,
   foundationPipelinePolicy,
+  GITHUB_SUBJECT_PREFIX,
   githubTrust,
   MANAGED_POLICY_MAX_CHARS,
   ROLE_NAMES,
@@ -98,6 +99,47 @@ describe('modelo de entrega', () => {
       ),
     ]);
     expect(trustSubject('secrets')).toMatch(/@1466117945:environment:secrets$/);
+  });
+
+  it('todos los roles federados exigen exactamente el subject actual del repositorio por entorno', () => {
+    const template = Template.fromStack(new FoundationStack(new App(), 'Foundation'));
+    const expected: Record<string, string> = {
+      prepare: 'plan',
+      execute: 'production',
+      secrets: 'secrets',
+    };
+    const federated = Object.values(template.findResources('AWS::IAM::Role')).filter((role) =>
+      JSON.stringify(role.Properties.AssumeRolePolicyDocument).includes(
+        'sts:AssumeRoleWithWebIdentity',
+      ),
+    );
+    expect(federated).toHaveLength(Object.keys(expected).length);
+    const subjects = federated.map((role) => {
+      const [statement] = role.Properties.AssumeRolePolicyDocument.Statement;
+      expect(statement.Condition).toEqual({
+        StringEquals: {
+          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+          'token.actions.githubusercontent.com:sub': expect.stringMatching(
+            /^repo:[^*?]+:environment:[a-z]+$/,
+          ),
+        },
+      });
+      return statement.Condition.StringEquals['token.actions.githubusercontent.com:sub'] as string;
+    });
+    expect(subjects.sort()).toEqual(
+      Object.values(expected)
+        .map(
+          (environment) =>
+            `repo:matigaleanodev@99203645/daywave-api@1466117945:environment:${environment}`,
+        )
+        .sort(),
+    );
+    // La trust del pipeline de fundación (rol manual) usa el mismo prefijo.
+    expect(trustSubject('foundation')).toBe(
+      'repo:matigaleanodev@99203645/daywave-api@1466117945:environment:foundation',
+    );
+    expect(GITHUB_SUBJECT_PREFIX).toBe('repo:matigaleanodev@99203645/daywave-api@1466117945');
+    expect(JSON.stringify([...subjects, trustSubject('foundation')])).not.toContain('365-tracks');
   });
 
   it('la fundación crea solo roles bajo boundary y un bucket privado retenido', () => {

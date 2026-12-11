@@ -106,6 +106,15 @@ Once the release is on `main`, the **foundation** workflow would find nothing to
 3. Review and execute the foundation change set. Existing roles must update in place and retain their names and trust relationships. Verify that the stack completes successfully and that each role has its group’s boundary ARN.
 4. Apply `deploy/admin/tracks365-foundation-cloudformation.policy.json` as the `project` policy to end the transition. Keep the previous boundary available for recovery during the rollback window. Then merge the API release.
 
+### Renaming the repository
+
+The OIDC subject includes the repository name (`repo:<owner>@<owner id>/<name>@<repository id>:environment:<environment>`; `gh api repos/<owner>/<name>/actions/oidc/customization/sub` shows the current prefix), so a rename invalidates every trust policy until they are updated. The `foundation` workflow cannot fix it: it assumes `tracks365-foundation`, whose trust policy is one of the changes. Order, with administrator permissions and before merging any release that deploys:
+
+1. Update `GITHUB_REPOSITORY` in `infra/delivery.ts` and run `npm run admin:policies`.
+2. Apply the new trust to the manual role: `aws --profile PERFIL_ADMIN iam update-assume-role-policy --role-name tracks365-foundation --policy-document file://deploy/admin/tracks365-foundation.trust.json`.
+3. Update the stack-managed roles (`prepare`, `execute`, `secrets`) with the manual change set above.
+4. Verify without deploying: `aws --profile PERFIL_LECTURA iam get-role --role-name <role> --query Role.AssumeRolePolicyDocument` must show the current subject for each of `tracks365-foundation`, `tracks365-prepare`, `tracks365-execute` and `tracks365-secrets`. Once the code is on `main`, running the `foundation` workflow assumes its role and finds nothing to change.
+
 ## Application configuration
 
 Deployment configuration is versioned in [`deploy/production.json`](deploy/production.json):

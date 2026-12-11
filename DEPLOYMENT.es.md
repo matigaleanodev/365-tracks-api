@@ -106,6 +106,15 @@ Con el release ya en `main`, el workflow **foundation** no encontraría nada que
 3. Revisá y ejecutá el change set de la fundación. Los roles existentes deben actualizarse sin reemplazo y conservar sus nombres y relaciones de confianza. Verificá que el stack termine correctamente y que cada rol tenga el ARN de boundary de su grupo.
 4. Aplicá `deploy/admin/tracks365-foundation-cloudformation.policy.json` como política `project` para cerrar la transición. Conservá la boundary anterior disponible para recuperación mientras dure la ventana de rollback. Recién entonces integrá el release de la API.
 
+### Renombrar el repositorio
+
+El subject de OIDC incluye el nombre del repositorio (`repo:<owner>@<id del owner>/<nombre>@<id del repositorio>:environment:<entorno>`; `gh api repos/<owner>/<nombre>/actions/oidc/customization/sub` muestra el prefijo vigente), así que un renombramiento invalida todas las trust policies hasta actualizarlas. El workflow `foundation` no puede corregirlo: asume `tracks365-foundation`, cuya trust policy es uno de los cambios. Orden, con permisos de administrador y antes de integrar cualquier release que despliegue:
+
+1. Actualizar `GITHUB_REPOSITORY` en `infra/delivery.ts` y ejecutar `npm run admin:policies`.
+2. Aplicar la nueva trust al rol manual: `aws --profile PERFIL_ADMIN iam update-assume-role-policy --role-name tracks365-foundation --policy-document file://deploy/admin/tracks365-foundation.trust.json`.
+3. Actualizar los roles del stack (`prepare`, `execute`, `secrets`) con el change set manual de arriba.
+4. Verificar sin desplegar: `aws --profile PERFIL_LECTURA iam get-role --role-name <rol> --query Role.AssumeRolePolicyDocument` debe mostrar el subject vigente en `tracks365-foundation`, `tracks365-prepare`, `tracks365-execute` y `tracks365-secrets`. Con el código ya en `main`, ejecutar el workflow `foundation` asume su rol y no encuentra cambios.
+
 ## Configuración de la aplicación
 
 La configuración del despliegue está versionada en [`deploy/production.json`](deploy/production.json):

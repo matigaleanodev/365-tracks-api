@@ -11,6 +11,8 @@ export const REGION = 'us-east-1';
 export const GITHUB_OWNER_ID = '99203645';
 export const GITHUB_REPOSITORY = 'matigaleanodev/daywave-api';
 export const GITHUB_REPOSITORY_ID = '1466117945';
+/** Prefijo del subject OIDC que GitHub emite hoy (coincide con `sub_claim_prefix` de la API de GitHub). */
+export const GITHUB_SUBJECT_PREFIX = `repo:matigaleanodev@${GITHUB_OWNER_ID}/${GITHUB_REPOSITORY.split('/')[1]}@${GITHUB_REPOSITORY_ID}`;
 
 // Los nombres de stack de CloudFormation no pueden empezar con un número: prefijo `tracks365`.
 export const PREFIX = 'tracks365-';
@@ -126,9 +128,8 @@ export const githubTrust = (environment: string): Json =>
       Condition: {
         StringEquals: {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          // Subject inmutable (owner e id de repositorio): no se reutiliza si el repo se renombra.
-          // Conserva el nombre del repositorio de la trust policy desplegada (365-tracks-api); no es el nombre actual.
-          'token.actions.githubusercontent.com:sub': `repo:matigaleanodev@${GITHUB_OWNER_ID}/365-tracks-api@${GITHUB_REPOSITORY_ID}:environment:${environment}`,
+          // Subject con owner e id de repositorio, y el nombre actual: un renombramiento lo cambia.
+          'token.actions.githubusercontent.com:sub': `${GITHUB_SUBJECT_PREFIX}:environment:${environment}`,
         },
       },
     },
